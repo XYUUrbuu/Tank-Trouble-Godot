@@ -23,6 +23,9 @@ signal pause_changed(is_paused: bool)
 @export var shake_decay: float = 26.0
 @export var hitstop_kill_duration: float = 0.04
 @export var hitstop_time_scale: float = 0.08
+@export var close_explosion_radius: float = 260.0
+@export_range(0.0, 1.0, 0.05) var distant_shake_scale: float = 0.25
+@export var spectator_speed_scale: float = 2.5
 
 var current_state: GameState = GameState.TITLE
 var round_number: int = 0
@@ -32,6 +35,10 @@ var _player_tank: Tank = null
 var _shake_strength: float = 0.0
 var _shake_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _hitstop_token: int = 0
+var _hitstop_active: bool = false
+var _spectator_active: bool = false
+var _spectator_fast_forward: bool = false
+var _spectator_ff_override: bool = false
 var _countdown_tick_bucket: int = -1
 
 @onready var arena: Node2D = $Arena
@@ -65,6 +72,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	_reset_spectator_mode()
 	_reset_hitstop()
 
 
@@ -83,6 +91,25 @@ func _process(delta: float) -> void:
 	else:
 		_set_vignette_danger(0.0)
 		_countdown_tick_bucket = -1
+
+	if current_state == GameState.PLAYING and not get_tree().paused:
+		var player_alive: bool = is_instance_valid(_player_tank) and _player_tank.is_alive and not _player_tank.is_queued_for_deletion()
+		var alive_count: int = _get_surviving_tanks().size()
+		var should_spectate: bool = (not player_alive) and alive_count >= 2
+		if should_spectate:
+			_spectator_active = true
+			var want_ff: bool = _spectator_ff_override or Input.is_key_pressed(KEY_SPACE) or Input.is_key_pressed(KEY_SHIFT)
+			if want_ff != _spectator_fast_forward:
+				_spectator_fast_forward = want_ff
+				_update_time_scale()
+			hud.show_spectator_hint(_spectator_fast_forward, spectator_speed_scale)
+		elif _spectator_active:
+			_spectator_active = false
+			_spectator_fast_forward = false
+			_update_time_scale()
+			hud.hide_spectator_hint()
+	elif _spectator_active:
+		hud.hide_spectator_hint()
 
 	if not get_tree().paused and is_instance_valid(camera):
 		if _shake_strength > 0.01:
@@ -121,6 +148,7 @@ func _connect_menu_signals() -> void:
 ## Returns to the high-tech interactive title cover with the gameplay arena hidden.
 func return_to_title() -> void:
 	get_tree().paused = false
+	_reset_spectator_mode()
 	_reset_hitstop()
 	_set_vignette_danger(0.0)
 	round_delay_timer.stop()
@@ -145,6 +173,7 @@ func start_new_match(p_target_score: int = -1) -> void:
 	if p_target_score > 0:
 		target_score = clampi(p_target_score, 1, 15)
 	get_tree().paused = false
+	_reset_spectator_mode()
 	_reset_hitstop()
 	_set_vignette_danger(0.0)
 	round_delay_timer.stop()
@@ -164,6 +193,7 @@ func start_new_match(p_target_score: int = -1) -> void:
 ## Skips the active round without changing scores (regenerates maze and respawns).
 func skip_current_round() -> void:
 	get_tree().paused = false
+	_reset_spectator_mode()
 	_reset_hitstop()
 	menu_overlay.hide_all()
 	pause_changed.emit(false)
@@ -174,6 +204,7 @@ func skip_current_round() -> void:
 ## Generates a fresh random maze and starts the next round.
 func start_next_round() -> void:
 	get_tree().paused = false
+	_reset_spectator_mode()
 	_reset_hitstop()
 	_set_vignette_danger(0.0)
 	_countdown_tick_bucket = -1
@@ -220,6 +251,7 @@ func toggle_pause() -> void:
 		menu_overlay.show_pause()
 	else:
 		menu_overlay.hide_all()
+	_update_time_scale()
 	pause_changed.emit(new_paused)
 
 
@@ -283,6 +315,27 @@ func _get_surviving_tanks(excluding: Tank = null) -> Array[Tank]:
 	return alive
 
 
+func get_shake_strength() -> float:
+	return _shake_strength
+
+
+func is_spectating() -> bool:
+	return _spectator_active
+
+
+func is_spectator_fast_forward() -> bool:
+	return _spectator_fast_forward
+
+
+func set_spectator_fast_forward_override(enabled: bool) -> void:
+	_spectator_ff_override = enabled
+	if _spectator_active:
+		_spectator_fast_forward = enabled or Input.is_key_pressed(KEY_SPACE) or Input.is_key_pressed(KEY_SHIFT)
+		_update_time_scale()
+		if is_instance_valid(hud):
+			hud.show_spectator_hint(_spectator_fast_forward, spectator_speed_scale)
+
+
 func add_camera_shake(amount: float) -> void:
 	_shake_strength = minf(14.0, maxf(_shake_strength, amount))
 
@@ -293,22 +346,45 @@ func _reset_camera_shake() -> void:
 		camera.offset = Vector2.ZERO
 
 
+func _update_time_scale() -> void:
+	if is_inside_tree() and get_tree().paused:
+		Engine.time_scale = 1.0
+	elif _hitstop_active:
+		Engine.time_scale = hitstop_time_scale
+	elif _spectator_fast_forward:
+		Engine.time_scale = spectator_speed_scale
+	else:
+		Engine.time_scale = 1.0
+
+
 func _trigger_hitstop(duration: float) -> void:
 	if duration <= 0.0:
 		return
 	_hitstop_token += 1
 	var token: int = _hitstop_token
-	Engine.time_scale = hitstop_time_scale
+	_hitstop_active = true
+	_update_time_scale()
 	var timer: SceneTreeTimer = get_tree().create_timer(duration, true, false, true)
 	timer.timeout.connect(func() -> void:
 		if _hitstop_token == token:
-			Engine.time_scale = 1.0
+			_hitstop_active = false
+			_update_time_scale()
 	)
 
 
 func _reset_hitstop() -> void:
 	_hitstop_token += 1
-	Engine.time_scale = 1.0
+	_hitstop_active = false
+	_update_time_scale()
+
+
+func _reset_spectator_mode() -> void:
+	_spectator_active = false
+	_spectator_fast_forward = false
+	_spectator_ff_override = false
+	if is_instance_valid(hud):
+		hud.hide_spectator_hint()
+	_update_time_scale()
 
 
 func _set_vignette_danger(intensity: float) -> void:
@@ -335,9 +411,9 @@ func _on_tank_track_stamped(world_pos: Vector2, angle: float) -> void:
 		fx_manager.spawn_track_mark(world_pos, angle)
 
 
-func _on_any_tank_fired(bullet: Bullet, tank: Tank) -> void:
+func _on_any_tank_fired(bullet: Bullet, safe_spawn_pos: Vector2, tank: Tank) -> void:
 	if is_instance_valid(tank) and is_instance_valid(fx_manager):
-		fx_manager.spawn_muzzle_flash(tank.muzzle.global_position, tank.rotation)
+		fx_manager.spawn_muzzle_flash(safe_spawn_pos, tank.rotation)
 		if tank.tank_id == 0:
 			add_camera_shake(shake_shoot_strength)
 	SfxManager.play_shoot()
@@ -369,9 +445,19 @@ func _on_any_tank_destroyed(destroyed_tank: Tank) -> void:
 
 	var alive: Array[Tank] = _get_surviving_tanks(destroyed_tank)
 	SfxManager.play_explode()
-	add_camera_shake(shake_explosion_strength)
-	if current_state == GameState.PLAYING:
-		_trigger_hitstop(hitstop_kill_duration * (1.25 if alive.size() <= 1 else 1.0))
+
+	var is_player_victim: bool = destroyed_tank.tank_id == 0
+	var is_player_kill: bool = destroyed_tank.last_killer_id == 0
+	var is_near_player: bool = false
+	if not is_player_victim and is_instance_valid(_player_tank) and _player_tank.is_alive and _player_tank != destroyed_tank:
+		is_near_player = destroyed_tank.global_position.distance_to(_player_tank.global_position) < close_explosion_radius
+
+	if is_player_victim or is_player_kill or is_near_player:
+		add_camera_shake(shake_explosion_strength)
+		if current_state == GameState.PLAYING:
+			_trigger_hitstop(hitstop_kill_duration * (1.25 if alive.size() <= 1 else 1.0))
+	else:
+		add_camera_shake(shake_explosion_strength * distant_shake_scale)
 
 	if current_state != GameState.PLAYING:
 		return
@@ -407,6 +493,7 @@ func _settle_round(winner_tank: Tank) -> void:
 
 	round_delay_timer.stop()
 	hud.hide_countdown()
+	_reset_spectator_mode()
 	_set_vignette_danger(0.0)
 
 	if winner_tank != null:

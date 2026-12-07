@@ -2,7 +2,7 @@ class_name Tank
 extends CharacterBody2D
 ## Tank body handling physics movement, rotation, firing limits, shadows, beacons, and destruction.
 
-signal fired(bullet: Bullet)
+signal fired(bullet: Bullet, safe_spawn_pos: Vector2)
 signal active_bullets_changed(current: int, maximum: int)
 signal tank_destroyed(tank: Tank)
 signal track_stamped(world_pos: Vector2, angle: float)
@@ -51,6 +51,7 @@ signal track_stamped(world_pos: Vector2, angle: float)
 var move_input: float = 0.0
 var turn_input: float = 0.0
 var is_alive: bool = true
+var last_killer_id: int = -1
 var active_bullet_count: int = 0
 var bullets_container: Node = null
 
@@ -322,7 +323,7 @@ func fire() -> Bullet:
 	visuals.position = Vector2(-_recoil_visual_offset, 0.0)
 	visuals.scale = recoil_squash_scale
 	_recoil_velocity = -forward * recoil_kick_speed
-	fired.emit(bullet)
+	fired.emit(bullet, spawn_pos)
 	return bullet
 
 
@@ -347,9 +348,10 @@ func _compute_safe_muzzle_position(target_pos: Vector2) -> Vector2:
 
 
 ## Destroys this tank once and notifies listeners via tank_destroyed.
-func die() -> void:
+func die(killer_id: int = -1) -> void:
 	if not is_alive:
 		return
+	last_killer_id = killer_id
 	is_alive = false
 	move_input = 0.0
 	turn_input = 0.0

@@ -13,6 +13,8 @@ extends Control
 @onready var round_result_banner: PanelContainer = $RoundResultBanner
 @onready var result_title_label: Label = $RoundResultBanner/ResultMargin/ResultVBox/ResultTitleLabel
 @onready var result_subtitle_label: Label = $RoundResultBanner/ResultMargin/ResultVBox/ResultSubtitleLabel
+@onready var spectator_banner: PanelContainer = $SpectatorBanner
+@onready var spectator_label: Label = $SpectatorBanner/SpectatorMargin/SpectatorLabel
 @onready var bottom_hint_label: Label = $BottomHintLabel
 
 var _card_nodes: Dictionary = {}
@@ -22,6 +24,8 @@ var _out_badges: Dictionary = {}
 var _last_scores: Dictionary = {0: 0, 1: 0, 2: 0, 3: 0}
 var _ammo_icon_nodes: Array[Control] = []
 var _last_ammo_remaining: int = 5
+var _spectator_style: StyleBoxFlat = null
+var _last_spectator_ff: int = -1
 
 
 func _ready() -> void:
@@ -30,6 +34,7 @@ func _ready() -> void:
 	_build_ammo_icons(GameConfig.TANK_MAX_BULLETS)
 	hide_countdown()
 	hide_round_result()
+	hide_spectator_hint()
 
 
 func _style_static_panels() -> void:
@@ -45,6 +50,13 @@ func _style_static_panels() -> void:
 	cd_style.set_border_width_all(2)
 	cd_style.set_corner_radius_all(8)
 	countdown_banner.add_theme_stylebox_override("panel", cd_style)
+
+	_spectator_style = StyleBoxFlat.new()
+	_spectator_style.bg_color = Color(0.08, 0.11, 0.16, 0.90)
+	_spectator_style.border_color = Color("#38BDF8")
+	_spectator_style.set_border_width_all(2)
+	_spectator_style.set_corner_radius_all(8)
+	spectator_banner.add_theme_stylebox_override("panel", _spectator_style)
 
 	_apply_result_banner_style(GameConfig.COLOR_BLUE)
 
@@ -344,3 +356,26 @@ func show_round_result(winner_name: String, winner_color: Color, is_draw: bool) 
 
 func hide_round_result() -> void:
 	round_result_banner.visible = false
+
+
+func show_spectator_hint(fast_forward: bool, speed_scale: float = 2.5) -> void:
+	spectator_banner.visible = true
+	var state_key: int = 1 if fast_forward else 0
+	if state_key == _last_spectator_ff:
+		return
+	_last_spectator_ff = state_key
+	if fast_forward:
+		if _spectator_style != null:
+			_spectator_style.border_color = Color("#F5A623")
+		spectator_label.text = ">> %.1fx 倍速观战中（松开恢复）  |  按 R 跳过本回合" % speed_scale
+		spectator_label.add_theme_color_override("font_color", Color("#FFD166"))
+	else:
+		if _spectator_style != null:
+			_spectator_style.border_color = Color("#38BDF8")
+		spectator_label.text = "观战中 · 按住 Space / Shift 开启 %.1fx 倍速  |  按 R 跳过本回合" % speed_scale
+		spectator_label.add_theme_color_override("font_color", Color("#BAE6FD"))
+
+
+func hide_spectator_hint() -> void:
+	spectator_banner.visible = false
+	_last_spectator_ff = -1

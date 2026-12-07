@@ -34,6 +34,7 @@ signal bullet_expired(bullet: Bullet)
 @export var shadow_offset: Vector2 = Vector2(3.0, 4.5)
 
 var owner_tank: Node2D = null
+var owner_id: int = -1
 
 var _age: float = 0.0
 var _owner_exception_active: bool = false
@@ -71,6 +72,7 @@ func setup(
 	p_tint: Color = Color(1.0, 0.92, 0.72)
 ) -> void:
 	owner_tank = p_owner
+	owner_id = (p_owner as Tank).tank_id if p_owner is Tank else -1
 	if p_speed > 0.0:
 		speed = p_speed
 	_trail_tint = p_tint
@@ -178,7 +180,7 @@ func _physics_process(delta: float) -> void:
 					break
 				var target_alive: bool = bool(collider_node.get("is_alive"))
 				if target_alive:
-					collider_node.call("die")
+					collider_node.call("die", owner_id)
 					hit_tank.emit(collider_node, collision.get_position())
 				_destroy()
 				return
