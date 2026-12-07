@@ -27,6 +27,7 @@ extends Node2D
 @export_group("Tread Marks")
 @export var max_track_marks: int = 160
 @export var track_mark_lifetime: float = 4.8
+@export var track_mark_color: Color = Color(0.14, 0.17, 0.22, 0.20)
 
 var _tex_explosion: Texture2D = null
 var _tex_muzzle: Texture2D = null
@@ -159,13 +160,18 @@ func spawn_bullet_expire_puff(world_pos: Vector2) -> void:
 	puff.emitting = true
 
 
+## Updates theme-dependent surface FX colors (e.g. tank tread impression color).
+func set_theme_colors(p_track_color: Color) -> void:
+	track_mark_color = p_track_color
+
+
 ## Stamps a fading tank tread impression onto the arena floor.
 func spawn_track_mark(world_pos: Vector2, angle: float) -> Node2D:
 	var mark := Node2D.new()
 	mark.name = "TrackMark"
 	mark.z_index = -2
 
-	var tread_col := Color(0.14, 0.17, 0.22, 0.20)
+	var tread_col: Color = track_mark_color
 	for offset_y: float in [-12.5, 12.5]:
 		var pad := Polygon2D.new()
 		pad.position = Vector2(0.0, offset_y)

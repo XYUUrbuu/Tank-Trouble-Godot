@@ -41,7 +41,7 @@ mouse_filter = 2
 theme_override_constants/separation = 10
 
 [node name="CenterInfo" type="VBoxContainer" parent="TopBar/Margin/BarHBox"]
-custom_minimum_size = Vector2(214, 0)
+custom_minimum_size = Vector2(276, 0)
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 2
@@ -50,7 +50,7 @@ alignment = 1
 [node name="RoundLabel" type="Label" parent="TopBar/Margin/BarHBox/CenterInfo"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.941176, 0.956863, 0.976471, 1)
-theme_override_font_sizes/font_size = 14
+theme_override_font_sizes/font_size = 13
 text = "第 1 回合  ·  先得 5 分胜"
 horizontal_alignment = 1
 

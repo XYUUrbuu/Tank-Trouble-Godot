@@ -137,7 +137,7 @@ text = "T A N K   T R O U B L E"
 layout_mode = 2
 theme_override_colors/font_color = Color(0.654902, 0.72549, 0.823529, 1)
 theme_override_font_sizes/font_size = 14
-text = "程序随机迷宫  ·  物理跳弹对决  ·  激光 / 破片 / 护盾  ·  2.5s 同归于尽判定"
+text = "6 大特色地图主题  ·  物理跳弹对决  ·  激光 / 破片 / 护盾  ·  智能 AI"
 
 [node name="DividerTrack" type="Control" parent="ContentMargin/SplitLayout/HeroColumn"]
 custom_minimum_size = Vector2(0, 6)
@@ -183,17 +183,17 @@ size_flags_horizontal = 4
 [node name="Margin" type="MarginContainer" parent="ContentMargin/SplitLayout/ConsoleColumn/ConsolePanel"]
 layout_mode = 2
 theme_override_constants/margin_left = 22
-theme_override_constants/margin_top = 20
+theme_override_constants/margin_top = 16
 theme_override_constants/margin_right = 22
-theme_override_constants/margin_bottom = 20
+theme_override_constants/margin_bottom = 16
 
 [node name="VBox" type="VBoxContainer" parent="ContentMargin/SplitLayout/ConsoleColumn/ConsolePanel/Margin"]
 layout_mode = 2
-theme_override_constants/separation = 14
+theme_override_constants/separation = 10
 
 [node name="RicochetShowcase" type="PanelContainer" parent="ContentMargin/SplitLayout/ConsoleColumn/ConsolePanel/Margin/VBox"]
 clip_contents = true
-custom_minimum_size = Vector2(0, 174)
+custom_minimum_size = Vector2(0, 128)
 layout_mode = 2
 
 [node name="ShowcaseCanvas" type="Control" parent="ContentMargin/SplitLayout/ConsoleColumn/ConsolePanel/Margin/VBox/RicochetShowcase"]
@@ -201,25 +201,28 @@ layout_mode = 2
 mouse_filter = 2
 
 [node name="ShowcaseTankPivot" type="Node2D" parent="ContentMargin/SplitLayout/ConsoleColumn/ConsolePanel/Margin/VBox/RicochetShowcase"]
-position = Vector2(96, 98)
+position = Vector2(96, 72)
 
 [node name="ShowcaseCaptionMargin" type="MarginContainer" parent="ContentMargin/SplitLayout/ConsoleColumn/ConsolePanel/Margin/VBox/RicochetShowcase"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/margin_left = 16
-theme_override_constants/margin_top = 14
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 12
 
 [node name="ShowcaseCaption" type="Label" parent="ContentMargin/SplitLayout/ConsoleColumn/ConsolePanel/Margin/VBox/RicochetShowcase/ShowcaseCaptionMargin"]
 layout_mode = 2
 size_flags_horizontal = 0
 size_flags_vertical = 0
-theme_override_colors/font_color = Color(0.54902, 0.654902, 0.784314, 0.68)
+theme_override_colors/font_color = Color(0.54902, 0.654902, 0.784314, 0.78)
+theme_override_colors/font_shadow_color = Color(0.03, 0.05, 0.09, 0.85)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 1
 theme_override_font_sizes/font_size = 11
 text = "弹道跳弹预览  ·  点击试射"
 
 [node name="ScoreGroup" type="VBoxContainer" parent="ContentMargin/SplitLayout/ConsoleColumn/ConsolePanel/Margin/VBox"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 4
 
 [node name="ScoreHeader" type="HBoxContainer" parent="ContentMargin/SplitLayout/ConsoleColumn/ConsolePanel/Margin/VBox/ScoreGroup"]
 layout_mode = 2
@@ -248,20 +251,20 @@ size_flags_horizontal = 3
 theme_override_constants/separation = 6
 
 [node name="MinusButton" type="Button" parent="ContentMargin/SplitLayout/ConsoleColumn/ConsolePanel/Margin/VBox/ScoreGroup/ScoreControls"]
-custom_minimum_size = Vector2(36, 34)
+custom_minimum_size = Vector2(36, 32)
 layout_mode = 2
 theme_override_font_sizes/font_size = 16
 text = "-"
 
 [node name="PlusButton" type="Button" parent="ContentMargin/SplitLayout/ConsoleColumn/ConsolePanel/Margin/VBox/ScoreGroup/ScoreControls"]
-custom_minimum_size = Vector2(36, 34)
+custom_minimum_size = Vector2(36, 32)
 layout_mode = 2
 theme_override_font_sizes/font_size = 16
 text = "+"
 
 [node name="MapSizeGroup" type="VBoxContainer" parent="ContentMargin/SplitLayout/ConsoleColumn/ConsolePanel/Margin/VBox"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 4
 
 [node name="MapSizeTitle" type="Label" parent="ContentMargin/SplitLayout/ConsoleColumn/ConsolePanel/Margin/VBox/MapSizeGroup"]
 layout_mode = 2
@@ -273,9 +276,42 @@ text = "地图尺寸"
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="DifficultyGroup" type="VBoxContainer" parent="ContentMargin/SplitLayout/ConsoleColumn/ConsolePanel/Margin/VBox"]
+[node name="MapThemeGroup" type="VBoxContainer" parent="ContentMargin/SplitLayout/ConsoleColumn/ConsolePanel/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="MapThemeHeader" type="HBoxContainer" parent="ContentMargin/SplitLayout/ConsoleColumn/ConsolePanel/Margin/VBox/MapThemeGroup"]
+layout_mode = 2
+
+[node name="MapThemeTitle" type="Label" parent="ContentMargin/SplitLayout/ConsoleColumn/ConsolePanel/Margin/VBox/MapThemeGroup/MapThemeHeader"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.619608, 0.686275, 0.780392, 1)
+theme_override_font_sizes/font_size = 13
+text = "地图主题"
+
+[node name="MapThemeValue" type="Label" parent="ContentMargin/SplitLayout/ConsoleColumn/ConsolePanel/Margin/VBox/MapThemeGroup/MapThemeHeader"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.219608, 0.741176, 0.972549, 1)
+theme_override_font_sizes/font_size = 12
+text = "随机轮换 · 6 主题"
+horizontal_alignment = 2
+
+[node name="MapThemePresetsBox" type="VBoxContainer" parent="ContentMargin/SplitLayout/ConsoleColumn/ConsolePanel/Margin/VBox/MapThemeGroup"]
 layout_mode = 2
 theme_override_constants/separation = 6
+
+[node name="Row1" type="HBoxContainer" parent="ContentMargin/SplitLayout/ConsoleColumn/ConsolePanel/Margin/VBox/MapThemeGroup/MapThemePresetsBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Row2" type="HBoxContainer" parent="ContentMargin/SplitLayout/ConsoleColumn/ConsolePanel/Margin/VBox/MapThemeGroup/MapThemePresetsBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="DifficultyGroup" type="VBoxContainer" parent="ContentMargin/SplitLayout/ConsoleColumn/ConsolePanel/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 4
 
 [node name="DifficultyTitle" type="Label" parent="ContentMargin/SplitLayout/ConsoleColumn/ConsolePanel/Margin/VBox/DifficultyGroup"]
 layout_mode = 2
@@ -292,12 +328,12 @@ layout_mode = 2
 theme_override_constants/separation = 10
 
 [node name="StartButton" type="Button" parent="ContentMargin/SplitLayout/ConsoleColumn/ConsolePanel/Margin/VBox/ActionRow"]
-custom_minimum_size = Vector2(0, 50)
+custom_minimum_size = Vector2(0, 46)
 layout_mode = 2
 size_flags_horizontal = 3
 text = "开始作战"
 
 [node name="MuteButton" type="Button" parent="ContentMargin/SplitLayout/ConsoleColumn/ConsolePanel/Margin/VBox/ActionRow"]
-custom_minimum_size = Vector2(114, 50)
+custom_minimum_size = Vector2(114, 46)
 layout_mode = 2
 text = "音效: 开"

@@ -20,6 +20,8 @@ extends Node2D
 @export_group("Visuals")
 @export var use_sprite_art: bool = true
 @export var show_grid_lines: bool = true
+@export var map_theme: StringName = &"classic"
+@export var enable_ambient_particles: bool = true
 
 @export_group("Polish")
 @export var enable_wall_shadows: bool = true
@@ -44,6 +46,8 @@ var _tex_floor: Texture2D = null
 var _tex_wall_h: Texture2D = null
 var _tex_wall_v: Texture2D = null
 var _tex_wall_corner: Texture2D = null
+var _theme_def: Dictionary = {}
+var _theme_seed: int = 0
 
 
 func _init() -> void:
@@ -74,14 +78,32 @@ func generate(p_cols: int = -1, p_rows: int = -1, p_seed: int = -1) -> AStar2D:
 	rows = maxi(2, rows)
 	_origin = Vector2(-float(cols) * cell_size * 0.5, -float(rows) * cell_size * 0.5)
 
+	_theme_def = MapThemeRenderer.get_theme_def(map_theme)
+	map_theme = _theme_def.get("id", &"classic") as StringName
+
 	_init_wall_arrays()
 	_carve_dfs_spanning_tree()
 	_carve_loops()
+	_theme_seed = _rng.randi()
 	_load_textures()
 	_build_floor_visuals()
 	_build_wall_nodes()
 	_build_astar_graph()
+	if enable_ambient_particles:
+		MapThemeRenderer.build_ambient_particles(self, get_outer_bounds_rect(), map_theme, _theme_def)
 	return astar
+
+
+func get_theme_id() -> StringName:
+	return map_theme
+
+
+func get_theme_label() -> String:
+	return str(_theme_def.get("label", "经典工坊"))
+
+
+func get_theme_def() -> Dictionary:
+	return _theme_def
 
 
 func _clear_children() -> void:
@@ -192,9 +214,20 @@ func _build_floor_visuals() -> void:
 	var width: float = float(cols) * cell_size
 	var height: float = float(rows) * cell_size
 
-	_build_drafting_grid()
+	MapThemeRenderer.build_backdrop(self, get_outer_bounds_rect(), map_theme, _theme_def, _theme_seed)
 	if enable_board_frame:
 		_build_board_frame()
+
+	var use_classic_sprites: bool = bool(_theme_def.get("use_classic_sprites", map_theme == &"classic"))
+	if not use_classic_sprites:
+		var floor_base := Polygon2D.new()
+		floor_base.name = "FloorBase"
+		floor_base.z_index = -3
+		floor_base.color = _theme_def.get("floor_color", GameConfig.COLOR_FLOOR) as Color
+		floor_base.polygon = _make_rect_polygon(Rect2(_origin, Vector2(width, height)))
+		add_child(floor_base)
+		MapThemeRenderer.build_floor_motifs(self, _origin, cols, rows, cell_size, map_theme, _theme_def, _theme_seed)
+		return
 
 	if use_sprite_art and _tex_floor != null:
 		var floor_sprite := Sprite2D.new()
@@ -239,34 +272,6 @@ func _build_floor_visuals() -> void:
 		_build_floor_variation()
 
 
-func _build_drafting_grid() -> void:
-	var grid := Node2D.new()
-	grid.name = "DraftingGrid"
-	grid.z_index = -10
-	add_child(grid)
-
-	var line_col := Color(1.0, 1.0, 1.0, 0.032)
-	var half_w: float = 1248.0
-	var half_h: float = 864.0
-	var x: float = -half_w
-	while x <= half_w:
-		var line := Line2D.new()
-		line.width = 1.0
-		line.default_color = line_col
-		line.points = PackedVector2Array([Vector2(x, -half_h), Vector2(x, half_h)])
-		grid.add_child(line)
-		x += cell_size
-
-	var y: float = -half_h
-	while y <= half_h:
-		var line := Line2D.new()
-		line.width = 1.0
-		line.default_color = line_col
-		line.points = PackedVector2Array([Vector2(-half_w, y), Vector2(half_w, y)])
-		grid.add_child(line)
-		y += cell_size
-
-
 func _build_board_frame() -> void:
 	var outer: Rect2 = get_outer_bounds_rect()
 	var frame := Node2D.new()
@@ -287,18 +292,27 @@ func _build_board_frame() -> void:
 
 	var bezel := Polygon2D.new()
 	bezel.z_index = -4
-	bezel.color = Color("#151A22")
+	bezel.color = _theme_def.get("bezel_color", Color("#151A22")) as Color
 	bezel.polygon = _make_rect_polygon(bezel_rect)
 	frame.add_child(bezel)
 
 	var rim := Line2D.new()
 	rim.z_index = -4
-	rim.width = 1.5
-	rim.default_color = Color("#4D596C")
-	rim.points = PackedVector2Array([
-		bezel_rect.position + Vector2(0.0, 1.0),
-		Vector2(bezel_rect.end.x, bezel_rect.position.y + 1.0),
-	])
+	rim.width = 2.0 if map_theme != &"classic" else 1.5
+	rim.default_color = _theme_def.get("bezel_rim", Color("#4D596C")) as Color
+	if map_theme == &"new_year" or map_theme == &"dragon_boat" or map_theme == &"west_lake":
+		rim.closed = true
+		rim.points = PackedVector2Array([
+			bezel_rect.position + Vector2(1.0, 1.0),
+			Vector2(bezel_rect.end.x - 1.0, bezel_rect.position.y + 1.0),
+			bezel_rect.end - Vector2(1.0, 1.0),
+			Vector2(bezel_rect.position.x + 1.0, bezel_rect.end.y - 1.0),
+		])
+	else:
+		rim.points = PackedVector2Array([
+			bezel_rect.position + Vector2(0.0, 1.0),
+			Vector2(bezel_rect.end.x, bezel_rect.position.y + 1.0),
+		])
 	frame.add_child(rim)
 
 
@@ -404,9 +418,33 @@ func _build_wall_nodes() -> void:
 			_create_merged_wall(false, y_start, y, x)
 			y += 1
 
-	# Place corner/junction/endcap rivet pillars on sprite walls
-	if use_sprite_art and _tex_wall_corner != null:
-		var corner_scale: float = wall_thickness / 24.0
+	# Place corner/junction/endcap pillars on walls
+	var use_classic_sprites: bool = bool(_theme_def.get("use_classic_sprites", map_theme == &"classic"))
+	if use_classic_sprites:
+		if use_sprite_art and _tex_wall_corner != null:
+			var corner_scale: float = wall_thickness / 24.0
+			var corners_root := Node2D.new()
+			corners_root.name = "WallCorners"
+			corners_root.z_index = 4
+			add_child(corners_root)
+
+			for vy: int in range(rows + 1):
+				for vx: int in range(cols + 1):
+					var has_left: bool = vx > 0 and bool(h_walls[vy][vx - 1])
+					var has_right: bool = vx < cols and bool(h_walls[vy][vx])
+					var has_up: bool = vy > 0 and bool(v_walls[vy - 1][vx])
+					var has_down: bool = vy < rows and bool(v_walls[vy][vx])
+					if not (has_left or has_right or has_up or has_down):
+						continue
+					if (has_left and has_right and not has_up and not has_down) or (has_up and has_down and not has_left and not has_right):
+						continue
+
+					var corner_sprite := Sprite2D.new()
+					corner_sprite.texture = _tex_wall_corner
+					corner_sprite.position = _origin + Vector2(float(vx) * cell_size, float(vy) * cell_size)
+					corner_sprite.scale = Vector2(corner_scale, corner_scale)
+					corners_root.add_child(corner_sprite)
+	else:
 		var corners_root := Node2D.new()
 		corners_root.name = "WallCorners"
 		corners_root.z_index = 4
@@ -420,14 +458,25 @@ func _build_wall_nodes() -> void:
 				var has_down: bool = vy < rows and bool(v_walls[vy][vx])
 				if not (has_left or has_right or has_up or has_down):
 					continue
-				if (has_left and has_right and not has_up and not has_down) or (has_up and has_down and not has_left and not has_right):
+				var is_outer_corner: bool = (vx == 0 or vx == cols) and (vy == 0 or vy == rows)
+				var is_outer_edge: bool = (vx == 0 or vx == cols or vy == 0 or vy == rows) and not is_outer_corner
+				var is_straight: bool = (has_left and has_right and not has_up and not has_down) or (has_up and has_down and not has_left and not has_right)
+				var want_edge_ornament: bool = is_outer_edge and (map_theme == &"new_year" or map_theme == &"christmas") and ((vx + vy) % 2 == 0)
+				if is_straight and not want_edge_ornament:
 					continue
 
-				var corner_sprite := Sprite2D.new()
-				corner_sprite.texture = _tex_wall_corner
-				corner_sprite.position = _origin + Vector2(float(vx) * cell_size, float(vy) * cell_size)
-				corner_sprite.scale = Vector2(corner_scale, corner_scale)
-				corners_root.add_child(corner_sprite)
+				var pos: Vector2 = _origin + Vector2(float(vx) * cell_size, float(vy) * cell_size)
+				MapThemeRenderer.build_corner_pillar(
+					corners_root,
+					pos,
+					wall_thickness,
+					is_outer_corner,
+					is_outer_edge,
+					vx,
+					vy,
+					map_theme,
+					_theme_def
+				)
 
 
 func _create_merged_wall(is_horizontal: bool, seg_start: int, seg_end: int, fixed_index: int) -> void:
@@ -456,7 +505,10 @@ func _create_merged_wall(is_horizontal: bool, seg_start: int, seg_end: int, fixe
 	collider.shape = shape
 	body.add_child(collider)
 
-	if is_horizontal and use_sprite_art and _tex_wall_h != null:
+	var use_classic_sprites: bool = bool(_theme_def.get("use_classic_sprites", map_theme == &"classic"))
+	if not use_classic_sprites:
+		MapThemeRenderer.build_themed_wall_visuals(body, is_horizontal, span_len, phys_size, map_theme, _theme_def)
+	elif is_horizontal and use_sprite_art and _tex_wall_h != null:
 		var wall_sprite := Sprite2D.new()
 		wall_sprite.texture = _tex_wall_h
 		wall_sprite.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
@@ -493,7 +545,7 @@ func _create_merged_wall(is_horizontal: bool, seg_start: int, seg_end: int, fixe
 		var shy: float = phys_size.y * 0.5
 		var shadow := Polygon2D.new()
 		shadow.position = center_pos + wall_shadow_offset
-		shadow.color = wall_shadow_color
+		shadow.color = _theme_def.get("shadow_color", wall_shadow_color) as Color
 		shadow.polygon = PackedVector2Array([
 			Vector2(-shx, -shy),
 			Vector2(shx, -shy),

@@ -33,11 +33,14 @@ var current_state: GameState = GameState.TITLE
 var round_number: int = 0
 var map_size_preset: StringName = &"random"
 var ai_difficulty: StringName = &"smart"
+var map_theme_preset: StringName = &"random"
+var active_map_theme: StringName = &"classic"
 var scores: Dictionary = {0: 0, 1: 0, 2: 0, 3: 0}
 
 var _player_tank: Tank = null
 var _shake_strength: float = 0.0
 var _shake_rng: RandomNumberGenerator = RandomNumberGenerator.new()
+var _last_random_theme: StringName = &""
 var _hitstop_token: int = 0
 var _hitstop_active: bool = false
 var _spectator_active: bool = false
@@ -156,6 +159,7 @@ func return_to_title() -> void:
 	_reset_spectator_mode()
 	_reset_hitstop()
 	_set_vignette_danger(0.0)
+	_set_vignette_ambient_color(Color(0.04, 0.06, 0.10, 1.0))
 	round_delay_timer.stop()
 	next_round_timer.stop()
 	pickup_spawner.stop_and_clear()
@@ -170,8 +174,30 @@ func return_to_title() -> void:
 	hud.set_visible_for_match(false)
 	menu_overlay.hide_all()
 	_set_state(GameState.TITLE)
-	title_cover.show_cover(target_score, map_size_preset, ai_difficulty)
+	title_cover.show_cover(target_score, map_size_preset, ai_difficulty, map_theme_preset)
 	pause_changed.emit(false)
+
+
+## Validates and stores the selected map theme preset ("random" or any key in GameConfig.MAP_THEME_DEFS).
+func apply_map_theme_preset(preset: StringName) -> void:
+	if preset == &"random" or GameConfig.MAP_THEME_DEFS.has(preset):
+		map_theme_preset = preset
+	else:
+		map_theme_preset = &"random"
+
+
+func _resolve_next_map_theme() -> StringName:
+	if map_theme_preset != &"random" and GameConfig.MAP_THEME_DEFS.has(map_theme_preset):
+		return map_theme_preset
+	var pool: Array[StringName] = []
+	for tid: StringName in GameConfig.MAP_THEME_ORDER:
+		if tid != _last_random_theme:
+			pool.append(tid)
+	if pool.is_empty():
+		pool = GameConfig.MAP_THEME_ORDER.duplicate()
+	var chosen: StringName = pool[_shake_rng.randi_range(0, pool.size() - 1)]
+	_last_random_theme = chosen
+	return chosen
 
 
 ## Applies cover map size selection to MazeGenerator dimensions.
@@ -202,13 +228,21 @@ func apply_map_size_preset(preset: StringName) -> void:
 
 
 ## Starts a fresh match to target_score wins.
-func start_new_match(p_target_score: int = -1, p_map_size: StringName = &"", p_ai_difficulty: StringName = &"") -> void:
+func start_new_match(
+	p_target_score: int = -1,
+	p_map_size: StringName = &"",
+	p_ai_difficulty: StringName = &"",
+	p_map_theme: StringName = &""
+) -> void:
 	if p_target_score > 0:
 		target_score = clampi(p_target_score, 1, 15)
 	if p_map_size != &"":
 		map_size_preset = p_map_size
 	if p_ai_difficulty != &"":
 		ai_difficulty = p_ai_difficulty
+	if p_map_theme != &"":
+		apply_map_theme_preset(p_map_theme)
+	_last_random_theme = &""
 	apply_map_size_preset(map_size_preset)
 	get_tree().paused = false
 	_reset_spectator_mode()
@@ -258,10 +292,18 @@ func start_next_round() -> void:
 	_reset_camera_shake()
 	_player_tank = null
 
+	active_map_theme = _resolve_next_map_theme()
+	var theme_def: Dictionary = MapThemeRenderer.get_theme_def(active_map_theme)
+	maze_generator.map_theme = active_map_theme
+	fx_manager.set_theme_colors(theme_def.get("track_color", Color(0.14, 0.17, 0.22, 0.20)) as Color)
+	_set_vignette_ambient_color(theme_def.get("vignette_color", Color(0.04, 0.06, 0.10, 1.0)) as Color)
+	var bg_col: Color = (theme_def.get("bg_outer", Color(0.08, 0.10, 0.14)) as Color).darkened(0.35)
+	transition_rect.color = Color(bg_col.r, bg_col.g, bg_col.b, transition_rect.color.a)
+
 	hud.hide_countdown()
 	hud.hide_round_result()
 	hud.reset_all_alive()
-	hud.set_round_number(round_number, target_score)
+	hud.set_round_number(round_number, target_score, str(theme_def.get("label", "")))
 	hud.update_scores(scores, target_score)
 
 	_play_round_transition()
@@ -436,6 +478,11 @@ func _reset_spectator_mode() -> void:
 func _set_vignette_danger(intensity: float) -> void:
 	if is_instance_valid(vignette_rect) and vignette_rect.material is ShaderMaterial:
 		(vignette_rect.material as ShaderMaterial).set_shader_parameter("danger_intensity", clampf(intensity, 0.0, 1.0))
+
+
+func _set_vignette_ambient_color(col: Color) -> void:
+	if is_instance_valid(vignette_rect) and vignette_rect.material is ShaderMaterial:
+		(vignette_rect.material as ShaderMaterial).set_shader_parameter("ambient_color", col)
 
 
 func _play_round_transition() -> void:

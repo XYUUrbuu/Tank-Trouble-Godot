@@ -268,8 +268,11 @@ func _animate_score_gain(tank_id: int, lbl: Label) -> void:
 				)
 
 
-func set_round_number(round_num: int, target_score: int) -> void:
-	round_label.text = "第 %d 回合  ·  先得 %d 分胜" % [round_num, target_score]
+func set_round_number(round_num: int, target_score: int, theme_label: String = "") -> void:
+	if theme_label.is_empty():
+		round_label.text = "第 %d 回合  ·  先得 %d 分胜" % [round_num, target_score]
+	else:
+		round_label.text = "第 %d 回合 · %s · %d分胜" % [round_num, theme_label, target_score]
 
 
 func set_tank_alive(tank_id: int, alive: bool) -> void:

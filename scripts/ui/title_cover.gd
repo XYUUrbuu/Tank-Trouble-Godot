@@ -4,7 +4,7 @@ extends Control
 ## Modern split-layout tactical cover screen with 1:1 mouse responsiveness,
 ## stationary interactive controls, hex spotlight shader, and live ricochet preview.
 
-signal start_match_requested(target_score: int, map_size_preset: StringName, ai_difficulty: StringName)
+signal start_match_requested(target_score: int, map_size_preset: StringName, ai_difficulty: StringName, map_theme_preset: StringName)
 
 @export var mouse_smooth_speed: float = 24.0
 @export var mote_count: int = 16
@@ -22,6 +22,15 @@ const DIFFICULTY_PRESETS: Array[Dictionary] = [
 	{"id": &"smart", "label": "精英 · 推荐"},
 	{"id": &"master", "label": "大师 · 炼狱"},
 ]
+const MAP_THEME_PRESETS: Array[Dictionary] = [
+	{"id": &"random", "label": "随机", "full": "随机轮换 · 6 主题", "swatch": Color("#38BDF8"), "row": 0},
+	{"id": &"classic", "label": "经典", "full": "经典工坊 · 装甲靶场", "swatch": Color("#64748B"), "row": 0},
+	{"id": &"new_year", "label": "新年", "full": "新春佳节 · 朱墙灯笼", "swatch": Color("#E63946"), "row": 0},
+	{"id": &"christmas", "label": "圣诞", "full": "圣诞雪夜 · 松林飞雪", "swatch": Color("#22C55E"), "row": 0},
+	{"id": &"dragon_boat", "label": "端午", "full": "端午龙舟 · 翠竹江澜", "swatch": Color("#14B8A6"), "row": 1},
+	{"id": &"west_lake", "label": "西湖", "full": "烟雨西湖 · 荷风断桥", "swatch": Color("#F288A8"), "row": 1},
+	{"id": &"alpine", "label": "高山", "full": "云海高山 · 雪峰松岭", "swatch": Color("#7CA7E8"), "row": 1},
+]
 const DEFAULT_ACCENT: Color = Color("#38BDF8")
 
 @onready var shader_bg: ColorRect = $ShaderBg
@@ -36,17 +45,24 @@ const DEFAULT_ACCENT: Color = Color("#38BDF8")
 @onready var ricochet_showcase: PanelContainer = $ContentMargin/SplitLayout/ConsoleColumn/ConsolePanel/Margin/VBox/RicochetShowcase
 @onready var showcase_canvas: Control = $ContentMargin/SplitLayout/ConsoleColumn/ConsolePanel/Margin/VBox/RicochetShowcase/ShowcaseCanvas
 @onready var showcase_tank_pivot: Node2D = $ContentMargin/SplitLayout/ConsoleColumn/ConsolePanel/Margin/VBox/RicochetShowcase/ShowcaseTankPivot
+@onready var showcase_caption: Label = $ContentMargin/SplitLayout/ConsoleColumn/ConsolePanel/Margin/VBox/RicochetShowcase/ShowcaseCaptionMargin/ShowcaseCaption
 @onready var presets_box: HBoxContainer = $ContentMargin/SplitLayout/ConsoleColumn/ConsolePanel/Margin/VBox/ScoreGroup/ScoreControls/PresetsBox
 @onready var minus_button: Button = $ContentMargin/SplitLayout/ConsoleColumn/ConsolePanel/Margin/VBox/ScoreGroup/ScoreControls/MinusButton
 @onready var target_score_value: Label = $ContentMargin/SplitLayout/ConsoleColumn/ConsolePanel/Margin/VBox/ScoreGroup/ScoreHeader/TargetScoreValue
 @onready var plus_button: Button = $ContentMargin/SplitLayout/ConsoleColumn/ConsolePanel/Margin/VBox/ScoreGroup/ScoreControls/PlusButton
 @onready var map_size_presets_box: HBoxContainer = $ContentMargin/SplitLayout/ConsoleColumn/ConsolePanel/Margin/VBox/MapSizeGroup/MapSizePresetsBox
+@onready var map_theme_value: Label = $ContentMargin/SplitLayout/ConsoleColumn/ConsolePanel/Margin/VBox/MapThemeGroup/MapThemeHeader/MapThemeValue
+@onready var map_theme_presets_box: VBoxContainer = $ContentMargin/SplitLayout/ConsoleColumn/ConsolePanel/Margin/VBox/MapThemeGroup/MapThemePresetsBox
+@onready var map_theme_row1: HBoxContainer = $ContentMargin/SplitLayout/ConsoleColumn/ConsolePanel/Margin/VBox/MapThemeGroup/MapThemePresetsBox/Row1
+@onready var map_theme_row2: HBoxContainer = $ContentMargin/SplitLayout/ConsoleColumn/ConsolePanel/Margin/VBox/MapThemeGroup/MapThemePresetsBox/Row2
 @onready var difficulty_presets_box: HBoxContainer = $ContentMargin/SplitLayout/ConsoleColumn/ConsolePanel/Margin/VBox/DifficultyGroup/DifficultyPresetsBox
 @onready var start_button: Button = $ContentMargin/SplitLayout/ConsoleColumn/ConsolePanel/Margin/VBox/ActionRow/StartButton
 @onready var mute_button: Button = $ContentMargin/SplitLayout/ConsoleColumn/ConsolePanel/Margin/VBox/ActionRow/MuteButton
 
 var _target_score: int = GameConfig.DEFAULT_WIN_SCORE
 var _map_size_preset: StringName = &"random"
+var _map_theme_preset: StringName = &"random"
+var _hovered_theme_preset: StringName = &""
 var _ai_difficulty: StringName = &"smart"
 var _rng := RandomNumberGenerator.new()
 var _elapsed: float = 0.0
@@ -69,6 +85,7 @@ var _ripples: Array[Dictionary] = []
 var _faction_pods: Array[Dictionary] = []
 var _preset_buttons: Dictionary = {}
 var _map_size_buttons: Dictionary = {}
+var _map_theme_buttons: Dictionary = {}
 var _difficulty_buttons: Dictionary = {}
 
 var _showcase_tank_sprite: Sprite2D = null
@@ -92,6 +109,7 @@ func _ready() -> void:
 	_build_faction_pods()
 	_build_score_presets()
 	_build_map_size_presets()
+	_build_map_theme_presets()
 	_build_difficulty_presets()
 	_setup_buttons()
 	_init_ambient_motes()
@@ -103,6 +121,7 @@ func _ready() -> void:
 	_mouse_uv = Vector2(0.5, 0.5)
 	_refresh_target_score_ui()
 	_refresh_map_size_ui()
+	_refresh_map_theme_ui()
 	_refresh_difficulty_ui()
 	_refresh_mute_button()
 	_update_showcase_preview()
@@ -178,7 +197,8 @@ func _input(event: InputEvent) -> void:
 func show_cover(
 	current_target_score: int,
 	current_map_size: StringName = &"",
-	current_ai_difficulty: StringName = &""
+	current_ai_difficulty: StringName = &"",
+	current_map_theme: StringName = &""
 ) -> void:
 	if _launch_tween != null and _launch_tween.is_valid():
 		_launch_tween.kill()
@@ -191,6 +211,9 @@ func show_cover(
 		_map_size_preset = current_map_size
 	if current_ai_difficulty != &"":
 		_ai_difficulty = current_ai_difficulty
+	if current_map_theme != &"":
+		_map_theme_preset = current_map_theme
+	_hovered_theme_preset = &""
 
 	_hovered_slot_idx = -1
 	for entry: Dictionary in _faction_pods:
@@ -199,8 +222,9 @@ func show_cover(
 		if bool(entry.get("applied_hovered", false)):
 			_apply_pod_hover_visuals(entry, false)
 
-	_target_accent = DEFAULT_ACCENT
-	_current_accent = DEFAULT_ACCENT
+	var base_accent: Color = _get_base_accent()
+	_target_accent = base_accent
+	_current_accent = base_accent
 	_click_active = 0.0
 	_click_timer = 10.0
 	_ripples.clear()
@@ -229,6 +253,7 @@ func show_cover(
 	_update_showcase_preview()
 	_refresh_target_score_ui()
 	_refresh_map_size_ui()
+	_refresh_map_theme_ui()
 	_refresh_difficulty_ui()
 	_refresh_mute_button()
 	_sync_shader_uniforms()
@@ -276,6 +301,10 @@ func get_target_score() -> int:
 
 func get_map_size_preset() -> StringName:
 	return _map_size_preset
+
+
+func get_map_theme_preset() -> StringName:
+	return _map_theme_preset
 
 
 func get_ai_difficulty() -> StringName:
@@ -552,7 +581,7 @@ func _build_score_presets() -> void:
 
 	for val: int in SCORE_PRESETS:
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(0.0, 34.0)
+		btn.custom_minimum_size = Vector2(0.0, 32.0)
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.text = "%d 分" % val
 		btn.add_theme_font_size_override("font_size", 13)
@@ -572,7 +601,7 @@ func _build_map_size_presets() -> void:
 	for spec: Dictionary in MAP_SIZE_PRESETS:
 		var preset_id: StringName = spec["id"] as StringName
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(0.0, 34.0)
+		btn.custom_minimum_size = Vector2(0.0, 32.0)
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.text = str(spec["label"])
 		btn.add_theme_font_size_override("font_size", 13)
@@ -580,6 +609,29 @@ func _build_map_size_presets() -> void:
 		_bind_button_feedback(btn, false)
 		map_size_presets_box.add_child(btn)
 		_map_size_buttons[preset_id] = btn
+
+
+func _build_map_theme_presets() -> void:
+	for row_box: HBoxContainer in [map_theme_row1, map_theme_row2]:
+		for child: Node in row_box.get_children():
+			row_box.remove_child(child)
+			child.queue_free()
+	_map_theme_buttons.clear()
+
+	for spec: Dictionary in MAP_THEME_PRESETS:
+		var theme_id: StringName = spec["id"] as StringName
+		var btn := Button.new()
+		btn.custom_minimum_size = Vector2(0.0, 30.0)
+		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		btn.text = str(spec["label"])
+		btn.add_theme_font_size_override("font_size", 12)
+		btn.pressed.connect(func() -> void: _select_map_theme(theme_id))
+		btn.mouse_entered.connect(func() -> void: _on_theme_pill_hover(theme_id, true))
+		btn.mouse_exited.connect(func() -> void: _on_theme_pill_hover(theme_id, false))
+		_bind_button_feedback(btn, false)
+		var target_row: HBoxContainer = map_theme_row1 if int(spec["row"]) == 0 else map_theme_row2
+		target_row.add_child(btn)
+		_map_theme_buttons[theme_id] = btn
 
 
 func _build_difficulty_presets() -> void:
@@ -591,7 +643,7 @@ func _build_difficulty_presets() -> void:
 	for spec: Dictionary in DIFFICULTY_PRESETS:
 		var diff_id: StringName = spec["id"] as StringName
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(0.0, 34.0)
+		btn.custom_minimum_size = Vector2(0.0, 32.0)
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		btn.text = str(spec["label"])
 		btn.add_theme_font_size_override("font_size", 13)
@@ -699,6 +751,14 @@ func _refresh_target_score_ui() -> void:
 		_style_preset_pill(btn, val == _target_score)
 
 
+func _get_base_accent() -> Color:
+	var active_id: StringName = _hovered_theme_preset if _hovered_theme_preset != &"" else _map_theme_preset
+	if active_id == &"random" or active_id == &"classic":
+		return DEFAULT_ACCENT
+	var def: Dictionary = MapThemeRenderer.get_theme_def(active_id)
+	return def.get("accent_color", DEFAULT_ACCENT) as Color
+
+
 func _select_map_size(preset_id: StringName) -> void:
 	_map_size_preset = preset_id
 	_refresh_map_size_ui()
@@ -712,6 +772,86 @@ func _refresh_map_size_ui() -> void:
 		var pid: StringName = key_var as StringName
 		var btn: Button = _map_size_buttons[key_var] as Button
 		_style_preset_pill(btn, pid == _map_size_preset)
+
+
+func _select_map_theme(theme_id: StringName) -> void:
+	_map_theme_preset = theme_id
+	_refresh_map_theme_ui()
+	if _hovered_slot_idx < 0:
+		_target_accent = _get_base_accent()
+	showcase_canvas.queue_redraw()
+	var sfx := _get_sfx()
+	if sfx != null:
+		sfx.call("play_ui_click")
+
+
+func _on_theme_pill_hover(theme_id: StringName, entered: bool) -> void:
+	if entered:
+		_hovered_theme_preset = theme_id
+	elif _hovered_theme_preset == theme_id:
+		_hovered_theme_preset = &""
+	else:
+		return
+	_refresh_map_theme_header()
+	if _hovered_slot_idx < 0:
+		_target_accent = _get_base_accent()
+	showcase_canvas.queue_redraw()
+
+
+func _refresh_map_theme_ui() -> void:
+	for spec: Dictionary in MAP_THEME_PRESETS:
+		var tid: StringName = spec["id"] as StringName
+		if not _map_theme_buttons.has(tid):
+			continue
+		var btn: Button = _map_theme_buttons[tid] as Button
+		var swatch: Color = spec["swatch"] as Color
+		var is_active: bool = tid == _map_theme_preset
+		if is_active:
+			var bg: Color = swatch.darkened(0.68)
+			bg.a = 0.96
+			_apply_pill_style(btn, bg, swatch.lightened(0.24), 8, 2)
+			btn.add_theme_color_override("font_color", Color("#F8FAFC"))
+		else:
+			var normal := StyleBoxFlat.new()
+			normal.bg_color = Color(0.08, 0.115, 0.18, 0.86)
+			normal.border_color = Color(swatch.r, swatch.g, swatch.b, 0.56)
+			normal.set_border_width_all(1)
+			normal.border_width_left = 4
+			normal.set_corner_radius_all(8)
+			var hover := normal.duplicate() as StyleBoxFlat
+			hover.bg_color = Color(0.12, 0.17, 0.26, 0.94)
+			hover.border_color = swatch.lightened(0.20)
+			var pressed := normal.duplicate() as StyleBoxFlat
+			pressed.bg_color = Color(0.06, 0.09, 0.14, 0.95)
+			btn.add_theme_stylebox_override("normal", normal)
+			btn.add_theme_stylebox_override("hover", hover)
+			btn.add_theme_stylebox_override("focus", hover)
+			btn.add_theme_stylebox_override("pressed", pressed)
+			btn.add_theme_color_override("font_color", Color("#CBD5E1"))
+	_refresh_map_theme_header()
+
+
+func _refresh_map_theme_header() -> void:
+	var active_id: StringName = _hovered_theme_preset if _hovered_theme_preset != &"" else _map_theme_preset
+	var full_text: String = "随机轮换 · 6 主题"
+	var accent_col: Color = DEFAULT_ACCENT
+	for spec: Dictionary in MAP_THEME_PRESETS:
+		if (spec["id"] as StringName) == active_id:
+			full_text = str(spec["full"])
+			if active_id != &"random" and active_id != &"classic":
+				accent_col = MapThemeRenderer.get_theme_def(active_id).get("accent_color", DEFAULT_ACCENT) as Color
+			break
+	if is_instance_valid(map_theme_value):
+		map_theme_value.text = full_text
+		map_theme_value.add_theme_color_override("font_color", accent_col)
+	if is_instance_valid(showcase_caption):
+		if active_id == &"random":
+			showcase_caption.text = "弹道跳弹预览  ·  点击试射"
+			showcase_caption.add_theme_color_override("font_color", Color(0.55, 0.65, 0.78, 0.78))
+		else:
+			var t_def: Dictionary = MapThemeRenderer.get_theme_def(active_id)
+			showcase_caption.text = "弹道预览 · %s · 点击试射" % str(t_def.get("label", ""))
+			showcase_caption.add_theme_color_override("font_color", Color(0.92, 0.96, 1.0, 0.92))
 
 
 func _select_difficulty(diff_id: StringName) -> void:
@@ -758,7 +898,7 @@ func _on_start_pressed() -> void:
 	_launch_tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	_launch_tween.tween_property(content_margin, "modulate:a", 0.0, 0.16)
 	_launch_tween.tween_callback(func() -> void:
-		start_match_requested.emit(_target_score, _map_size_preset, _ai_difficulty)
+		start_match_requested.emit(_target_score, _map_size_preset, _ai_difficulty, _map_theme_preset)
 	)
 
 
@@ -795,7 +935,7 @@ func _set_hovered_slot(idx: int, play_sound: bool) -> void:
 			if sfx != null:
 				sfx.call("play_ui_hover")
 	else:
-		_target_accent = DEFAULT_ACCENT
+		_target_accent = _get_base_accent()
 
 
 func _update_hovered_slot_from_pos(pos: Vector2) -> void:
@@ -903,7 +1043,7 @@ func _update_faction_pods(delta: float) -> void:
 func _get_showcase_segments() -> Array[Dictionary]:
 	var sz: Vector2 = showcase_canvas.size
 	if sz.x < 40.0 or sz.y < 40.0:
-		sz = Vector2(416.0, 174.0)
+		sz = Vector2(416.0, 128.0)
 	var p: float = 10.0
 	var tl := Vector2(p, p)
 	var tr := Vector2(sz.x - p, p)
@@ -1082,8 +1222,22 @@ func _on_showcase_draw() -> void:
 	if sz.x < 40.0 or sz.y < 40.0:
 		return
 
-	# Subtle drafting grid lines
-	var grid_col := Color(0.22, 0.34, 0.50, 0.14)
+	var preview_id: StringName = _hovered_theme_preset if _hovered_theme_preset != &"" else _map_theme_preset
+	var is_scenic: bool = preview_id != &"random" and preview_id != &"classic"
+	var p_def: Dictionary = MapThemeRenderer.get_theme_def(preview_id) if is_scenic else {}
+	var inner_rect := Rect2(10.0, 10.0, sz.x - 20.0, sz.y - 20.0)
+
+	if is_scenic:
+		var bg_o: Color = p_def.get("bg_outer", Color("#111827")) as Color
+		var floor_c: Color = (p_def.get("floor_color", Color("#EAECEF")) as Color).lerp(bg_o, 0.18)
+		showcase_canvas.draw_rect(Rect2(Vector2.ZERO, sz), bg_o, true)
+		showcase_canvas.draw_rect(inner_rect, floor_c, true)
+
+	# Subtle drafting / stone tile grid lines
+	var grid_col: Color = Color(0.22, 0.34, 0.50, 0.14)
+	if is_scenic:
+		var gc: Color = p_def.get("grid_color", grid_col) as Color
+		grid_col = Color(gc.r, gc.g, gc.b, 0.50)
 	var step: float = 28.0
 	var gx: float = step
 	while gx < sz.x:
@@ -1094,16 +1248,55 @@ func _on_showcase_draw() -> void:
 		showcase_canvas.draw_line(Vector2(10.0, gy), Vector2(sz.x - 10.0, gy), grid_col, 1.0)
 		gy += step
 
-	# Blueprint walls
+	# Scenic miniature preview corner motifs inside RicochetShowcase
+	if is_scenic:
+		match preview_id:
+			&"new_year":
+				showcase_canvas.draw_circle(Vector2(sz.x - 28.0, 28.0), 10.5, Color(1.0, 0.48, 0.16, 0.18))
+				showcase_canvas.draw_circle(Vector2(sz.x - 28.0, 28.0), 5.5, Color("#D61F2C"))
+				showcase_canvas.draw_arc(Vector2(sz.x - 28.0, 28.0), 5.5, 0.0, TAU, 14, Color("#F5C852"), 1.2)
+				showcase_canvas.draw_circle(Vector2(sz.x - 26.0, sz.y - 24.0), 5.5, Color("#D61F2C"))
+				showcase_canvas.draw_arc(Vector2(sz.x - 26.0, sz.y - 24.0), 5.5, 0.0, TAU, 14, Color("#F5C852"), 1.2)
+				showcase_canvas.draw_circle(Vector2(sz.x * 0.5, sz.y * 0.5), 22.0, Color(0.86, 0.20, 0.22, 0.12))
+			&"christmas":
+				for sp: Vector2 in [Vector2(sz.x - 34.0, 30.0), Vector2(sz.x - 74.0, sz.y - 30.0), Vector2(46.0, 30.0)]:
+					for k: int in range(3):
+						var sd := Vector2.from_angle(float(k) * PI / 3.0)
+						showcase_canvas.draw_line(sp - sd * 7.0, sp + sd * 7.0, Color(0.60, 0.80, 0.96, 0.60), 1.4)
+			&"dragon_boat":
+				showcase_canvas.draw_arc(Vector2(sz.x - 42.0, sz.y * 0.5), 26.0, -1.0, 1.0, 16, Color(0.12, 0.55, 0.44, 0.35), 2.4)
+				showcase_canvas.draw_arc(Vector2(sz.x - 28.0, sz.y * 0.5), 22.0, -1.0, 1.0, 16, Color(0.85, 0.65, 0.24, 0.35), 2.0)
+			&"west_lake":
+				var lp := Vector2(sz.x - 40.0, sz.y - 32.0)
+				showcase_canvas.draw_circle(lp, 12.0, Color("#1E6F54"))
+				showcase_canvas.draw_circle(lp + Vector2(-4.0, -4.0), 5.5, Color("#F48FB1"))
+				showcase_canvas.draw_arc(Vector2(sz.x - 110.0, 44.0), 14.0, 0.0, TAU, 20, Color(0.24, 0.52, 0.56, 0.30), 1.2)
+			&"alpine":
+				var px: float = sz.x - 44.0
+				showcase_canvas.draw_colored_polygon(PackedVector2Array([
+					Vector2(px, 20.0), Vector2(px + 22.0, 56.0), Vector2(px - 22.0, 56.0)
+				]), Color("#475569"))
+				showcase_canvas.draw_colored_polygon(PackedVector2Array([
+					Vector2(px, 20.0), Vector2(px + 10.0, 36.0), Vector2(px - 10.0, 36.0)
+				]), Color("#E2EFF8"))
+
+	# Blueprint / themed arena walls
 	for s: Dictionary in _get_showcase_segments():
 		var sa: Vector2 = s["a"] as Vector2
 		var sb: Vector2 = s["b"] as Vector2
 		var is_inner: bool = bool(s["inner"])
-		var w_col: Color = Color(0.42, 0.58, 0.78, 0.85) if is_inner else Color(0.26, 0.38, 0.55, 0.70)
-		showcase_canvas.draw_line(sa, sb, w_col, 3.6 if is_inner else 2.2, true)
+		if is_scenic:
+			var w_col: Color = p_def.get("wall_color", Color("#3A414C")) as Color
+			var hi_col: Color = p_def.get("wall_trim", Color("#F5C852")) as Color
+			showcase_canvas.draw_line(sa, sb, w_col, 5.2 if is_inner else 4.0, true)
+			showcase_canvas.draw_line(sa, sb, hi_col, 1.5, true)
+		else:
+			var w_col: Color = Color(0.42, 0.58, 0.78, 0.85) if is_inner else Color(0.26, 0.38, 0.55, 0.70)
+			showcase_canvas.draw_line(sa, sb, w_col, 3.6 if is_inner else 2.2, true)
 
 	# 3-bounce analytical dotted ricochet laser path
 	if _showcase_trace_points.size() >= 2:
+		var laser_accent: Color = (p_def.get("accent_color", _current_accent) as Color) if is_scenic else _current_accent
 		for i: int in range(_showcase_trace_points.size() - 1):
 			var p0: Vector2 = _showcase_trace_points[i]
 			var p1: Vector2 = _showcase_trace_points[i + 1]
@@ -1112,17 +1305,21 @@ func _on_showcase_draw() -> void:
 			if dist < 1.0:
 				continue
 			var dir: Vector2 = diff / dist
-			var alpha: float = maxf(0.22, 0.82 - float(i) * 0.18)
-			var line_col := Color(_current_accent.r, _current_accent.g, _current_accent.b, alpha)
+			var alpha: float = maxf(0.28, 0.88 - float(i) * 0.18)
+			var line_col := Color(laser_accent.r, laser_accent.g, laser_accent.b, alpha)
 			var cur: float = fmod(_elapsed * 24.0, 12.0)
 			while cur < dist:
 				var a: Vector2 = p0 + dir * cur
 				var b: Vector2 = p0 + dir * minf(cur + 6.0, dist)
-				showcase_canvas.draw_line(a, b, line_col, 1.6, true)
+				if is_scenic:
+					showcase_canvas.draw_line(a, b, Color(0.05, 0.08, 0.14, 0.42), 3.0, true)
+				showcase_canvas.draw_line(a, b, line_col, 1.8, true)
 				cur += 12.0
 
 		for bp: Vector2 in _showcase_bounces:
-			showcase_canvas.draw_circle(bp, 3.6, Color(_current_accent.r, _current_accent.g, _current_accent.b, 0.75))
+			if is_scenic:
+				showcase_canvas.draw_circle(bp, 4.8, Color(0.05, 0.08, 0.14, 0.55))
+			showcase_canvas.draw_circle(bp, 3.6, Color(laser_accent.r, laser_accent.g, laser_accent.b, 0.85))
 			showcase_canvas.draw_circle(bp, 1.8, Color.WHITE)
 
 	# Active demo ricochet bullets clicked by the user
@@ -1134,5 +1331,8 @@ func _on_showcase_draw() -> void:
 			var p1: Vector2 = pts[idx + 1]
 			var bpos: Vector2 = p0.lerp(p1, float(b_item["seg_t"]))
 			var bdir: Vector2 = (p1 - p0).normalized()
-			showcase_canvas.draw_line(bpos - bdir * 12.0, bpos, Color("#7CE8FF"), 2.6, true)
+			showcase_canvas.draw_line(bpos - bdir * 12.0, bpos, Color("#7CE8FF"), 2.8, true)
 			showcase_canvas.draw_circle(bpos, 4.0, Color.WHITE)
+
+	if is_scenic:
+		showcase_canvas.draw_rect(Rect2(11.0, 11.0, 174.0, 19.0), Color(0.04, 0.06, 0.10, 0.58), true)
