@@ -32,6 +32,7 @@ signal pause_changed(is_paused: bool)
 var current_state: GameState = GameState.TITLE
 var round_number: int = 0
 var map_size_preset: StringName = &"random"
+var ai_difficulty: StringName = &"smart"
 var scores: Dictionary = {0: 0, 1: 0, 2: 0, 3: 0}
 
 var _player_tank: Tank = null
@@ -169,7 +170,7 @@ func return_to_title() -> void:
 	hud.set_visible_for_match(false)
 	menu_overlay.hide_all()
 	_set_state(GameState.TITLE)
-	title_cover.show_cover(target_score, map_size_preset)
+	title_cover.show_cover(target_score, map_size_preset, ai_difficulty)
 	pause_changed.emit(false)
 
 
@@ -201,11 +202,13 @@ func apply_map_size_preset(preset: StringName) -> void:
 
 
 ## Starts a fresh match to target_score wins.
-func start_new_match(p_target_score: int = -1, p_map_size: StringName = &"") -> void:
+func start_new_match(p_target_score: int = -1, p_map_size: StringName = &"", p_ai_difficulty: StringName = &"") -> void:
 	if p_target_score > 0:
 		target_score = clampi(p_target_score, 1, 15)
 	if p_map_size != &"":
 		map_size_preset = p_map_size
+	if p_ai_difficulty != &"":
+		ai_difficulty = p_ai_difficulty
 	apply_map_size_preset(map_size_preset)
 	get_tree().paused = false
 	_reset_spectator_mode()
@@ -334,6 +337,8 @@ func _spawn_combatants() -> Array[Dictionary]:
 			var p_name: StringName = slot["personality"] as StringName
 			bot_ctrl.name = "BotController_%s" % String(p_name)
 			bot_ctrl.apply_personality(p_name)
+			if bot_ctrl.has_method("apply_difficulty"):
+				bot_ctrl.call("apply_difficulty", ai_difficulty)
 			tank.set_controller(bot_ctrl)
 			bot_ctrl.setup(tank, maze_generator, tanks_container, bullets_container)
 
