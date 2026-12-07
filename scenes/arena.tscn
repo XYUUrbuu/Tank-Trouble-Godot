@@ -1,0 +1,13 @@
+[gd_scene format=3]
+
+[node name="Arena" type="Node2D"]
+
+[node name="MazeRoot" type="Node2D" parent="."]
+
+[node name="TanksContainer" type="Node2D" parent="."]
+
+[node name="BulletsContainer" type="Node2D" parent="."]
+
+[node name="FXContainer" type="Node2D" parent="."]
+
+[node name="Camera2D" type="Camera2D" parent="."]

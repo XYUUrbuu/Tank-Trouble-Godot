@@ -1,0 +1,62 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/tank/tank.gd" id="1_tank_script"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_tank"]
+radius = 18.0
+
+[node name="Tank" type="CharacterBody2D"]
+collision_layer = 2
+collision_mask = 3
+motion_mode = 1
+script = ExtResource("1_tank_script")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_tank")
+
+[node name="Visuals" type="Node2D" parent="."]
+
+[node name="LeftTrack" type="Polygon2D" parent="Visuals"]
+color = Color(0.113725, 0.133333, 0.164706, 1)
+polygon = PackedVector2Array(-17, -17, 17, -17, 17, -10, -17, -10)
+
+[node name="RightTrack" type="Polygon2D" parent="Visuals"]
+color = Color(0.113725, 0.133333, 0.164706, 1)
+polygon = PackedVector2Array(-17, 10, 17, 10, 17, 17, -17, 17)
+
+[node name="BodyOutline" type="Polygon2D" parent="Visuals"]
+color = Color(0.113725, 0.133333, 0.164706, 1)
+polygon = PackedVector2Array(-16.5, -10, -14, -12.5, 14, -12.5, 16.5, -10, 16.5, 10, 14, 12.5, -14, 12.5, -16.5, 10)
+
+[node name="BodyPolygon" type="Polygon2D" parent="Visuals"]
+color = Color(0.176471, 0.498039, 0.976471, 1)
+polygon = PackedVector2Array(-14.5, -8.5, -12.5, -10.5, 12.5, -10.5, 14.5, -8.5, 14.5, 8.5, 12.5, 10.5, -12.5, 10.5, -14.5, 8.5)
+
+[node name="ColorBadge" type="Polygon2D" parent="Visuals"]
+color = Color(0.47451, 0.682353, 0.984314, 1)
+polygon = PackedVector2Array(5, -5.5, 12.5, 0, 5, 5.5, 8, 0)
+
+[node name="BarrelOutline" type="Polygon2D" parent="Visuals"]
+color = Color(0.113725, 0.133333, 0.164706, 1)
+polygon = PackedVector2Array(2, -4.8, 28.5, -4.8, 28.5, 4.8, 2, 4.8)
+
+[node name="BarrelPolygon" type="Polygon2D" parent="Visuals"]
+color = Color(0.227451, 0.254902, 0.298039, 1)
+polygon = PackedVector2Array(2, -3.2, 27, -3.2, 27, 3.2, 2, 3.2)
+
+[node name="TurretOutline" type="Polygon2D" parent="Visuals"]
+color = Color(0.113725, 0.133333, 0.164706, 1)
+polygon = PackedVector2Array(10.2, 0, 7.21, 7.21, 0, 10.2, -7.21, 7.21, -10.2, 0, -7.21, -7.21, 0, -10.2, 7.21, -7.21)
+
+[node name="TurretPolygon" type="Polygon2D" parent="Visuals"]
+color = Color(0.145098, 0.407843, 0.8, 1)
+polygon = PackedVector2Array(8.6, 0, 6.08, 6.08, 0, 8.6, -6.08, 6.08, -8.6, 0, -6.08, -6.08, 0, -8.6, 6.08, -6.08)
+
+[node name="Muzzle" type="Marker2D" parent="."]
+position = Vector2(28, 0)
+
+[node name="FireCooldownTimer" type="Timer" parent="."]
+wait_time = 0.22
+one_shot = true
+
+[node name="ControllerSlot" type="Node" parent="."]

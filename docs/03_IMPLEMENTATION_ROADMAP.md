@@ -8,16 +8,16 @@
 
 **目标**：在一个封闭的矩形测试场地中，验证最核心的操控手感与子弹物理反弹。
 
-- [ ] 创建 `project.godot`（1280×720，配置好 4 个物理碰撞层名称与 `WASD` / 方向键 / `Space` 输入映射）。
-- [ ] 创建 `scenes/tank/tank.tscn` 与 `scripts/tank/tank.gd`：
+- [x] 创建 `project.godot`（1280×720，配置好 4 个物理碰撞层名称与 `WASD` / 方向键 / `Space` 输入映射）。
+- [x] 创建 `scenes/tank/tank.tscn` 与 `scripts/tank/tank.gd`：
   - 白盒绘制车身、履带、炮塔与方向标识（向右为 0°）。
   - 实现前进、倒车、原地左右旋转（`CharacterBody2D` + `CircleShape2D`）。
   - 实现弹匣上限（最多 5 发在场子弹）与开火冷却（`0.22s`）。
-- [ ] 创建 `scripts/tank/player_controller.gd`，接入玩家键盘控制。
-- [ ] 创建 `scenes/bullet/bullet.tscn` 与 `scripts/bullet/bullet.gd`：
+- [x] 创建 `scripts/tank/player_controller.gd`，接入玩家键盘控制。
+- [x] 创建 `scenes/bullet/bullet.tscn` 与 `scripts/bullet/bullet.gd`：
   - 实现 `move_and_collide` 墙面反弹、8 秒超时销毁。
   - 实现炮口贴墙防穿墙检测与 `0.12s` 自伤免疫宽限期。
-- [ ] **验收标准 (DoD)**：玩家可流畅驾驶坦克、发射子弹；子弹能在墙体间连续反弹不穿墙；反弹回来的子弹能正确击毁玩家自己。
+- [x] **验收标准 (DoD)**：玩家可流畅驾驶坦克、发射子弹；子弹能在墙体间连续反弹不穿墙；反弹回来的子弹能正确击毁玩家自己。
 
 ---
 

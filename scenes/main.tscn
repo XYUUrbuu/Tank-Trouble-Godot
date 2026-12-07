@@ -1,0 +1,48 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/core/main.gd" id="1_main_script"]
+[ext_resource type="PackedScene" path="res://scenes/arena.tscn" id="2_arena_scene"]
+
+[node name="Main" type="Node"]
+script = ExtResource("1_main_script")
+
+[node name="Arena" parent="." instance=ExtResource("2_arena_scene")]
+
+[node name="RespawnTimer" type="Timer" parent="."]
+wait_time = 1.8
+one_shot = true
+
+[node name="CanvasLayer" type="CanvasLayer" parent="."]
+
+[node name="StatusLabel" type="Label" parent="CanvasLayer"]
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 18.0
+offset_bottom = 48.0
+grow_horizontal = 2
+theme_override_colors/font_color = Color(0.160784, 0.2, 0.25098, 1)
+theme_override_font_sizes/font_size = 16
+text = "WASD / 方向键: 移动转向  |  Space / J / Enter: 开火  |  R: 重开    [弹匣: 5 / 5]"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="CenterNoticeLabel" type="Label" parent="CanvasLayer"]
+visible = false
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -360.0
+offset_top = -30.0
+offset_right = 360.0
+offset_bottom = 30.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(0.79, 0.21, 0.23, 1)
+theme_override_colors/font_outline_color = Color(0.97, 0.97, 0.98, 0.95)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 26
+text = "坦克已被击毁！"
+horizontal_alignment = 1
+vertical_alignment = 1

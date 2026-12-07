@@ -1,0 +1,28 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/bullet/bullet.gd" id="1_bullet_script"]
+
+[sub_resource type="CircleShape2D" id="CircleShape2D_bullet"]
+radius = 4.5
+
+[node name="Bullet" type="CharacterBody2D"]
+collision_layer = 4
+collision_mask = 3
+motion_mode = 1
+script = ExtResource("1_bullet_script")
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="."]
+shape = SubResource("CircleShape2D_bullet")
+
+[node name="Visual" type="Polygon2D" parent="."]
+color = Color(0.121569, 0.141176, 0.176471, 1)
+polygon = PackedVector2Array(4.8, 0, 4.16, 2.4, 2.4, 4.16, 0, 4.8, -2.4, 4.16, -4.16, 2.4, -4.8, 0, -4.16, -2.4, -2.4, -4.16, 0, -4.8, 2.4, -4.16, 4.16, -2.4)
+
+[node name="Highlight" type="Polygon2D" parent="Visual"]
+position = Vector2(-1.3, -1.3)
+color = Color(0.75, 0.8, 0.88, 0.65)
+polygon = PackedVector2Array(1.5, 0, 1.06, 1.06, 0, 1.5, -1.06, 1.06, -1.5, 0, -1.06, -1.06, 0, -1.5, 1.06, -1.06)
+
+[node name="LifeTimer" type="Timer" parent="."]
+wait_time = 8.0
+one_shot = true
