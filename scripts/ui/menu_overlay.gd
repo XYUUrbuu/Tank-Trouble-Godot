@@ -1,22 +1,13 @@
 class_name MenuOverlay
 extends Control
-## Manages Title, Pause, and Match Victory overlay panels with smooth tweens and UI audio.
+## Manages Pause and Match Victory overlay panels with smooth tweens and UI audio.
 
-signal start_match_requested(target_score: int)
 signal resume_requested()
 signal skip_round_requested()
 signal restart_match_requested()
 signal return_to_title_requested()
 
-var _target_score: int = 5
-
 @onready var backdrop: ColorRect = $Backdrop
-@onready var title_panel: PanelContainer = $Center/TitlePanel
-@onready var factions_row: HBoxContainer = $Center/TitlePanel/Margin/VBox/FactionsRow
-@onready var minus_score_btn: Button = $Center/TitlePanel/Margin/VBox/ScoreRow/MinusButton
-@onready var target_score_label: Label = $Center/TitlePanel/Margin/VBox/ScoreRow/TargetScoreLabel
-@onready var plus_score_btn: Button = $Center/TitlePanel/Margin/VBox/ScoreRow/PlusButton
-@onready var start_button: Button = $Center/TitlePanel/Margin/VBox/StartButton
 
 @onready var pause_panel: PanelContainer = $Center/PausePanel
 @onready var resume_button: Button = $Center/PausePanel/Margin/VBox/ResumeButton
@@ -35,14 +26,12 @@ var _target_score: int = 5
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_apply_styles()
-	_populate_faction_previews()
 	_connect_buttons()
-	_refresh_target_score_label()
 	_refresh_mute_button()
 
 
 func _apply_styles() -> void:
-	for panel: PanelContainer in [title_panel, pause_panel, victory_panel]:
+	for panel: PanelContainer in [pause_panel, victory_panel]:
 		var style := StyleBoxFlat.new()
 		style.bg_color = Color("#1C222D")
 		style.border_color = Color("#3A4558")
@@ -52,10 +41,9 @@ func _apply_styles() -> void:
 		style.shadow_size = 14
 		panel.add_theme_stylebox_override("panel", style)
 
-	_style_button(start_button, GameConfig.COLOR_BLUE)
 	_style_button(resume_button, GameConfig.COLOR_BLUE)
 	_style_button(play_again_button, GameConfig.COLOR_GREEN)
-	for secondary: Button in [minus_score_btn, plus_score_btn, mute_button, skip_round_button, restart_match_button, pause_title_button, victory_title_button]:
+	for secondary: Button in [mute_button, skip_round_button, restart_match_button, pause_title_button, victory_title_button]:
 		_style_button(secondary, Color("#2E3746"))
 
 
@@ -81,79 +69,14 @@ func _style_button(btn: Button, base_color: Color) -> void:
 	btn.add_theme_color_override("font_color", Color("#F8FAFC"))
 
 
-func _populate_faction_previews() -> void:
-	for child: Node in factions_row.get_children():
-		factions_row.remove_child(child)
-		child.queue_free()
-
-	for slot: Dictionary in GameConfig.TANK_SLOTS:
-		var badge := PanelContainer.new()
-		badge.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var st := StyleBoxFlat.new()
-		st.bg_color = Color("#242C3A")
-		st.border_color = slot["color"]
-		st.border_width_top = 3
-		st.set_corner_radius_all(8)
-		badge.add_theme_stylebox_override("panel", st)
-
-		var margin := MarginContainer.new()
-		margin.add_theme_constant_override("margin_left", 8)
-		margin.add_theme_constant_override("margin_right", 8)
-		margin.add_theme_constant_override("margin_top", 8)
-		margin.add_theme_constant_override("margin_bottom", 8)
-		badge.add_child(margin)
-
-		var vbox := VBoxContainer.new()
-		vbox.alignment = BoxContainer.ALIGNMENT_CENTER
-		vbox.add_theme_constant_override("separation", 4)
-		margin.add_child(vbox)
-
-		var tex_path: String = str(slot["texture"])
-		var tex: Texture2D = ResourceLoader.load(tex_path) as Texture2D if ResourceLoader.exists(tex_path) else null
-		if tex != null:
-			var icon := TextureRect.new()
-			icon.texture = tex
-			icon.custom_minimum_size = Vector2(36.0, 36.0)
-			icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-			icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-			vbox.add_child(icon)
-
-		var name_lbl := Label.new()
-		name_lbl.text = str(slot["name"])
-		name_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		name_lbl.add_theme_font_size_override("font_size", 13)
-		name_lbl.add_theme_color_override("font_color", Color("#F3F6FA"))
-		vbox.add_child(name_lbl)
-
-		var role_lbl := Label.new()
-		role_lbl.text = str(slot["role_label"])
-		role_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		role_lbl.add_theme_font_size_override("font_size", 11)
-		role_lbl.add_theme_color_override("font_color", (slot["color"] as Color).lightened(0.25))
-		vbox.add_child(role_lbl)
-
-		factions_row.add_child(badge)
-
-
 func _connect_buttons() -> void:
 	for btn: Button in [
-		minus_score_btn, plus_score_btn, start_button,
 		resume_button, mute_button, skip_round_button, restart_match_button, pause_title_button,
 		play_again_button, victory_title_button,
 	]:
 		btn.mouse_entered.connect(func() -> void: _play_ui_sfx(&"play_ui_hover"))
 		btn.pressed.connect(func() -> void: _play_ui_sfx(&"play_ui_click"))
 
-	minus_score_btn.pressed.connect(func() -> void:
-		_target_score = clampi(_target_score - 1, 1, 15)
-		_refresh_target_score_label()
-	)
-	plus_score_btn.pressed.connect(func() -> void:
-		_target_score = clampi(_target_score + 1, 1, 15)
-		_refresh_target_score_label()
-	)
-	start_button.pressed.connect(func() -> void: start_match_requested.emit(_target_score))
 	resume_button.pressed.connect(func() -> void: resume_requested.emit())
 	mute_button.pressed.connect(func() -> void:
 		var sfx: Node = _get_sfx()
@@ -178,10 +101,6 @@ func _play_ui_sfx(method_name: StringName) -> void:
 		sfx.call(method_name)
 
 
-func _refresh_target_score_label() -> void:
-	target_score_label.text = "目标胜场: %d 分" % _target_score
-
-
 func _refresh_mute_button() -> void:
 	var sfx: Node = _get_sfx()
 	var muted: bool = bool(sfx.get("is_muted")) if sfx != null else false
@@ -199,25 +118,11 @@ func _animate_panel_in(panel: PanelContainer) -> void:
 	tw.tween_property(panel, "modulate:a", 1.0, 0.16)
 
 
-func show_title(current_target_score: int) -> void:
-	_target_score = clampi(current_target_score, 1, 15)
-	_refresh_target_score_label()
-	visible = true
-	backdrop.visible = true
-	backdrop.color = Color(0.06, 0.08, 0.12, 0.46)
-	title_panel.visible = true
-	pause_panel.visible = false
-	victory_panel.visible = false
-	_animate_panel_in(title_panel)
-	start_button.grab_focus()
-
-
 func show_pause() -> void:
 	_refresh_mute_button()
 	visible = true
 	backdrop.visible = true
 	backdrop.color = Color(0.06, 0.08, 0.12, 0.62)
-	title_panel.visible = false
 	pause_panel.visible = true
 	victory_panel.visible = false
 	_animate_panel_in(pause_panel)
@@ -228,7 +133,6 @@ func show_victory(winner_name: String, winner_color: Color, scores: Dictionary, 
 	visible = true
 	backdrop.visible = true
 	backdrop.color = Color(0.06, 0.08, 0.12, 0.62)
-	title_panel.visible = false
 	pause_panel.visible = false
 	victory_panel.visible = true
 
@@ -241,7 +145,6 @@ func show_victory(winner_name: String, winner_color: Color, scores: Dictionary, 
 
 func hide_all() -> void:
 	visible = false
-	title_panel.visible = false
 	pause_panel.visible = false
 	victory_panel.visible = false
 

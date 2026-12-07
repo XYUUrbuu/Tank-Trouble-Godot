@@ -140,7 +140,6 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _connect_menu_signals() -> void:
 	title_cover.start_match_requested.connect(start_new_match)
-	menu_overlay.start_match_requested.connect(start_new_match)
 	menu_overlay.resume_requested.connect(func() -> void:
 		if get_tree().paused:
 			toggle_pause()

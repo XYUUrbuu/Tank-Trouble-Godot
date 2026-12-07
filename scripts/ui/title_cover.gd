@@ -52,6 +52,7 @@ var _current_accent: Color = DEFAULT_ACCENT
 var _target_accent: Color = DEFAULT_ACCENT
 var _hero_offset: Vector2 = Vector2.ZERO
 var _hovered_slot_idx: int = -1
+var _pod_style_update_count: int = 0
 var _is_launching: bool = false
 var _launch_tween: Tween = null
 var _click_timer: float = 10.0
@@ -154,6 +155,11 @@ func show_cover(current_target_score: int, current_map_size: StringName = &"") -
 	if current_map_size != &"":
 		_map_size_preset = current_map_size
 	_hovered_slot_idx = -1
+	for entry: Dictionary in _faction_pods:
+		entry["hover_blend"] = 0.0
+		(entry["card"] as PanelContainer).scale = Vector2.ONE
+		if bool(entry.get("applied_hovered", false)):
+			_apply_pod_hover_visuals(entry, false)
 	_target_accent = DEFAULT_ACCENT
 	_current_accent = DEFAULT_ACCENT
 	_click_active = 0.0
@@ -263,6 +269,10 @@ func get_shader_accent_color() -> Color:
 
 func get_hero_offset() -> Vector2:
 	return _hero_offset
+
+
+func get_pod_style_update_count() -> int:
+	return _pod_style_update_count
 
 
 func _get_sfx() -> Node:
@@ -405,7 +415,7 @@ func _build_faction_pods() -> void:
 		status_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		status_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		status_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		status_lbl.text = "LOCKED"
+		status_lbl.text = "AIMING"
 		status_lbl.add_theme_font_size_override("font_size", 11)
 		status_lbl.add_theme_color_override("font_color", Color("#64748B"))
 		bottom_row.add_child(status_lbl)
@@ -428,6 +438,7 @@ func _build_faction_pods() -> void:
 			"status_lbl": status_lbl,
 			"color": col,
 			"hover_blend": 0.0,
+			"applied_hovered": false,
 		})
 
 
@@ -620,11 +631,32 @@ func _on_start_pressed() -> void:
 	)
 
 
+func _apply_pod_hover_visuals(entry: Dictionary, is_hovered: bool) -> void:
+	entry["applied_hovered"] = is_hovered
+	var card: PanelContainer = entry["card"] as PanelContainer
+	var sb: StyleBoxFlat = (entry["sb_hover"] if is_hovered else entry["sb_normal"]) as StyleBoxFlat
+	card.add_theme_stylebox_override("panel", sb)
+
+	var status_lbl: Label = entry["status_lbl"] as Label
+	var col: Color = entry["color"] as Color
+	if is_hovered:
+		status_lbl.text = "锁定追踪 · ACTIVE"
+		status_lbl.add_theme_color_override("font_color", col.lightened(0.28))
+	else:
+		status_lbl.text = "AIMING"
+		status_lbl.add_theme_color_override("font_color", Color("#64748B"))
+	_pod_style_update_count += 1
+
+
 func _set_hovered_slot(idx: int, play_sound: bool) -> void:
-	if _hovered_slot_idx == idx:
+	var prev_idx: int = _hovered_slot_idx
+	if prev_idx == idx:
 		return
 	_hovered_slot_idx = idx
+	if prev_idx >= 0 and prev_idx < _faction_pods.size():
+		_apply_pod_hover_visuals(_faction_pods[prev_idx], false)
 	if idx >= 0 and idx < _faction_pods.size():
+		_apply_pod_hover_visuals(_faction_pods[idx], true)
 		var col: Color = _faction_pods[idx]["color"] as Color
 		_target_accent = col.lightened(0.18)
 		if play_sound:
@@ -771,19 +803,9 @@ func _update_faction_pods(delta: float) -> void:
 		entry["hover_blend"] = blend
 
 		var card: PanelContainer = entry["card"] as PanelContainer
-		var sb: StyleBoxFlat = (entry["sb_hover"] if is_hovered else entry["sb_normal"]) as StyleBoxFlat
-		card.add_theme_stylebox_override("panel", sb)
 		var target_scale: float = lerpf(1.0, 1.045, blend)
-		card.scale = Vector2(target_scale, target_scale)
-
-		var status_lbl: Label = entry["status_lbl"] as Label
-		var col: Color = entry["color"] as Color
-		if is_hovered:
-			status_lbl.text = "锁定追踪 · ACTIVE"
-			status_lbl.add_theme_color_override("font_color", col.lightened(0.28))
-		else:
-			status_lbl.text = "AIMING"
-			status_lbl.add_theme_color_override("font_color", Color("#64748B"))
+		if absf(card.scale.x - target_scale) >= 0.0005:
+			card.scale = Vector2(target_scale, target_scale)
 
 		var pivot: Node2D = entry["pivot"] as Node2D
 		var tank_sprite: Sprite2D = entry["tank_sprite"] as Sprite2D
