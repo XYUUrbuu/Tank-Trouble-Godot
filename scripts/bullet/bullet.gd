@@ -1,9 +1,10 @@
 class_name Bullet
 extends CharacterBody2D
-## Ricochet projectile using CharacterBody2D.move_and_collide() for deterministic wall bounces.
+## Ricochet projectile with wall-corner bounces, drop shadow, owner rim ring, and tapered trail.
 
 signal bounced(hit_position: Vector2, normal: Vector2)
 signal hit_tank(tank: Node2D, hit_position: Vector2)
+signal timed_out(world_pos: Vector2)
 signal bullet_expired(bullet: Bullet)
 
 @export var speed: float = 340.0
@@ -29,38 +30,108 @@ signal bullet_expired(bullet: Bullet)
 		sprite_texture_path = value
 		if is_node_ready():
 			_refresh_visual_mode()
+@export var trail_max_points: int = 10
+@export var shadow_offset: Vector2 = Vector2(3.0, 4.5)
 
 var owner_tank: Node2D = null
 
 var _age: float = 0.0
 var _owner_exception_active: bool = false
 var _is_destroyed: bool = false
+var _trail_tint: Color = Color(1.0, 0.92, 0.72)
 
 @onready var visual: Polygon2D = $Visual
 @onready var sprite: Sprite2D = $Sprite
+@onready var shadow: Sprite2D = $Shadow
+@onready var owner_ring: Line2D = $OwnerRing
+@onready var trail: Line2D = $Trail
 @onready var life_timer: Timer = $LifeTimer
 
 
 func _ready() -> void:
 	add_to_group(GameConfig.GROUP_BULLETS)
 	motion_mode = MOTION_MODE_FLOATING
+	_build_owner_ring()
+	_configure_trail()
 	_refresh_visual_mode()
+	_apply_tint_visuals()
 	_apply_owner_exception()
+	_update_shadow_transform()
 	life_timer.timeout.connect(_on_life_timer_timeout)
 	life_timer.wait_time = lifetime
 	life_timer.one_shot = true
 	life_timer.start(lifetime)
 
 
-## Initializes bullet velocity, facing, and owner self-hit grace exception.
-func setup(p_direction: Vector2, p_owner: Node2D, p_speed: float = -1.0) -> void:
+## Initializes bullet velocity, facing, owner grace exception, and faction trail tint.
+func setup(
+	p_direction: Vector2,
+	p_owner: Node2D,
+	p_speed: float = -1.0,
+	p_tint: Color = Color(1.0, 0.92, 0.72)
+) -> void:
 	owner_tank = p_owner
 	if p_speed > 0.0:
 		speed = p_speed
+	_trail_tint = p_tint
 	var dir: Vector2 = p_direction.normalized() if p_direction.length_squared() > 0.0001 else Vector2.RIGHT
 	velocity = dir * speed
 	rotation = dir.angle()
 	_apply_owner_exception()
+	if is_node_ready():
+		_apply_tint_visuals()
+		_reset_trail()
+		_update_shadow_transform()
+
+
+func _build_owner_ring() -> void:
+	if not is_instance_valid(owner_ring):
+		return
+	var pts := PackedVector2Array()
+	for i: int in range(16):
+		var a: float = TAU * float(i) / 16.0
+		pts.append(Vector2(cos(a), sin(a)) * 6.0)
+	owner_ring.points = pts
+
+
+func _configure_trail() -> void:
+	if not is_instance_valid(trail):
+		return
+	var curve := Curve.new()
+	curve.add_point(Vector2(0.0, 0.0))
+	curve.add_point(Vector2(1.0, 1.0))
+	trail.width_curve = curve
+	trail.clear_points()
+
+
+func _apply_tint_visuals() -> void:
+	if is_instance_valid(owner_ring):
+		owner_ring.default_color = Color(_trail_tint.r, _trail_tint.g, _trail_tint.b, 0.48)
+	if is_instance_valid(trail):
+		var grad := Gradient.new()
+		grad.set_color(0, Color(_trail_tint.r, _trail_tint.g, _trail_tint.b, 0.0))
+		grad.set_color(1, Color(_trail_tint.r, _trail_tint.g, _trail_tint.b, 0.55))
+		trail.gradient = grad
+
+
+func _reset_trail() -> void:
+	if is_instance_valid(trail):
+		trail.clear_points()
+		trail.add_point(global_position)
+
+
+func _append_trail_point(pt: Vector2) -> void:
+	if not is_instance_valid(trail):
+		return
+	if trail.get_point_count() == 0 or trail.get_point_position(trail.get_point_count() - 1).distance_squared_to(pt) > 0.5:
+		trail.add_point(pt)
+		while trail.get_point_count() > trail_max_points:
+			trail.remove_point(0)
+
+
+func _update_shadow_transform() -> void:
+	if is_instance_valid(shadow) and shadow.visible:
+		shadow.global_position = global_position + shadow_offset
 
 
 func _refresh_visual_mode() -> void:
@@ -73,7 +144,12 @@ func _refresh_visual_mode() -> void:
 	var show_sprite: bool = loaded_tex != null
 	if show_sprite:
 		sprite.texture = loaded_tex
+		if is_instance_valid(shadow):
+			shadow.texture = loaded_tex
 	sprite.visible = show_sprite
+	if is_instance_valid(shadow):
+		shadow.visible = show_sprite
+		_update_shadow_transform()
 	visual.visible = not show_sprite
 
 
@@ -112,9 +188,13 @@ func _physics_process(delta: float) -> void:
 		if velocity.length_squared() > 0.0001:
 			velocity = velocity.normalized() * speed
 		rotation = velocity.angle()
+		_append_trail_point(collision.get_position())
 		bounced.emit(collision.get_position(), normal)
 		motion = collision.get_remainder().bounce(normal)
 		bounces_this_step += 1
+
+	_append_trail_point(global_position)
+	_update_shadow_transform()
 
 
 func _apply_owner_exception() -> void:
@@ -132,16 +212,25 @@ func _clear_owner_exception() -> void:
 
 func _update_expire_blink() -> void:
 	var target_modulate: Color = Color.WHITE
+	var sprite_scale := Vector2(0.46, 0.46)
+	var poly_scale := Vector2.ONE
 	if blink_before_expire > 0.0 and not life_timer.is_stopped() and life_timer.time_left <= blink_before_expire:
 		var pulse_on: bool = sin(life_timer.time_left * TAU * blink_frequency) >= 0.0
-		target_modulate = Color.WHITE if pulse_on else Color(1.0, 0.55, 0.45, 0.28)
+		if not pulse_on:
+			target_modulate = Color(1.0, 0.55, 0.45, 0.28)
+		else:
+			sprite_scale = Vector2(0.55, 0.55)
+			poly_scale = Vector2(1.2, 1.2)
 	if is_instance_valid(visual):
 		visual.modulate = target_modulate
+		visual.scale = poly_scale
 	if is_instance_valid(sprite):
 		sprite.modulate = target_modulate
+		sprite.scale = sprite_scale
 
 
 func _on_life_timer_timeout() -> void:
+	timed_out.emit(global_position)
 	_destroy()
 
 

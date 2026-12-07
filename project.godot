@@ -29,6 +29,10 @@ window/size/viewport_width=1280
 window/size/viewport_height=720
 window/stretch/mode="canvas_items"
 
+[gui]
+
+theme/custom="res://assets/theme/game_theme.tres"
+
 [input]
 
 move_forward={
@@ -86,4 +90,4 @@ restart={
 
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
-environment/defaults/default_clear_color=Color(0.917647, 0.92549, 0.937255, 1)
+environment/defaults/default_clear_color=Color(0.137255, 0.164706, 0.207843, 1)

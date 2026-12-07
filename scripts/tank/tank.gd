@@ -1,10 +1,11 @@
 class_name Tank
 extends CharacterBody2D
-## Tank body handling physics movement, rotation, firing limits, sprite/whitebox visuals, and destruction.
+## Tank body handling physics movement, rotation, firing limits, shadows, beacons, and destruction.
 
 signal fired(bullet: Bullet)
 signal active_bullets_changed(current: int, maximum: int)
 signal tank_destroyed(tank: Tank)
+signal track_stamped(world_pos: Vector2, angle: float)
 
 @export var tank_id: int = 0
 @export var display_name: String = "P1"
@@ -43,6 +44,9 @@ signal tank_destroyed(tank: Tank)
 @export var recoil_visual_distance: float = 5.5
 @export var recoil_recover_speed: float = 28.0
 @export var recoil_kick_speed: float = 42.0
+@export var recoil_squash_scale: Vector2 = Vector2(0.88, 1.09)
+@export var shadow_offset: Vector2 = Vector2(4.0, 6.0)
+@export var track_stamp_interval: float = 14.0
 
 var move_input: float = 0.0
 var turn_input: float = 0.0
@@ -53,8 +57,14 @@ var bullets_container: Node = null
 var _bullet_cast_shape: CircleShape2D = null
 var _recoil_visual_offset: float = 0.0
 var _recoil_velocity: Vector2 = Vector2.ZERO
+var _track_dist_accum: float = 0.0
+var _prev_pos: Vector2 = Vector2.ZERO
+var _ring_pulse_time: float = 0.0
+var _beacon_node: Node2D = null
 
 @onready var collision_shape: CollisionShape2D = $CollisionShape2D
+@onready var shadow: Sprite2D = $Shadow
+@onready var player_ring: Node2D = $PlayerRing
 @onready var visuals: Node2D = $Visuals
 @onready var body_polygon: Polygon2D = $Visuals/BodyPolygon
 @onready var turret_polygon: Polygon2D = $Visuals/TurretPolygon
@@ -72,8 +82,11 @@ func _ready() -> void:
 	_bullet_cast_shape.radius = bullet_spawn_radius + bullet_spawn_margin
 	fire_cooldown_timer.one_shot = true
 	fire_cooldown_timer.wait_time = fire_cooldown
+	_prev_pos = global_position
+	_build_player_ring()
 	apply_team_color(team_color)
 	_refresh_visual_mode()
+	_update_shadow_transform()
 	active_bullets_changed.emit(active_bullet_count, max_active_bullets)
 
 
@@ -93,6 +106,60 @@ func _physics_process(delta: float) -> void:
 		if _recoil_visual_offset < 0.05:
 			_recoil_visual_offset = 0.0
 		visuals.position = Vector2(-_recoil_visual_offset, 0.0)
+
+	if visuals.scale != Vector2.ONE:
+		visuals.scale = visuals.scale.lerp(Vector2.ONE, minf(1.0, delta * recoil_recover_speed))
+		if visuals.scale.distance_squared_to(Vector2.ONE) < 0.0002:
+			visuals.scale = Vector2.ONE
+
+	_update_shadow_transform()
+
+	if is_instance_valid(player_ring) and player_ring.visible:
+		_ring_pulse_time += delta
+		player_ring.rotation = wrapf(player_ring.rotation + 0.9 * delta, -PI, PI)
+		player_ring.modulate.a = 0.47 + 0.15 * sin(_ring_pulse_time * 4.5)
+
+	if is_instance_valid(_beacon_node):
+		_beacon_node.global_position = global_position + Vector2(0.0, -36.0)
+
+	var step_dist: float = global_position.distance_to(_prev_pos)
+	_prev_pos = global_position
+	if step_dist > 0.05 and track_stamp_interval > 0.0:
+		_track_dist_accum += step_dist
+		if _track_dist_accum >= track_stamp_interval:
+			_track_dist_accum = fmod(_track_dist_accum, track_stamp_interval)
+			track_stamped.emit(global_position, rotation)
+
+
+func _build_player_ring() -> void:
+	if not is_instance_valid(player_ring):
+		return
+	for child: Node in player_ring.get_children():
+		player_ring.remove_child(child)
+		child.queue_free()
+
+	var seg_count: int = 8
+	var arc_span: float = deg_to_rad(26.0)
+	var radius: float = 25.5
+	for i: int in range(seg_count):
+		var start_ang: float = TAU * float(i) / float(seg_count)
+		var arc := Line2D.new()
+		arc.width = 2.2
+		arc.default_color = Color("#5EA2FF")
+		arc.begin_cap_mode = Line2D.LINE_CAP_ROUND
+		arc.end_cap_mode = Line2D.LINE_CAP_ROUND
+		var pts := PackedVector2Array()
+		for k: int in range(5):
+			var a: float = start_ang + arc_span * float(k) / 4.0
+			pts.append(Vector2(cos(a), sin(a)) * radius)
+		arc.points = pts
+		player_ring.add_child(arc)
+
+
+func _update_shadow_transform() -> void:
+	if is_instance_valid(shadow) and shadow.visible and is_instance_valid(sprite):
+		shadow.global_position = sprite.global_position + shadow_offset
+		shadow.global_rotation = global_rotation
 
 
 ## Updates whitebox polygons to match the assigned faction color.
@@ -114,6 +181,70 @@ func set_faction_visual(color: Color, texture_path: String = "") -> void:
 		_refresh_visual_mode()
 
 
+## Toggles the rotating dashed locating ring around the player tank.
+func set_player_indicator(enabled: bool) -> void:
+	if is_instance_valid(player_ring):
+		player_ring.visible = enabled
+
+
+## Shows a non-rotating floating spawn beacon tag above the tank for quick opening identification.
+func show_spawn_beacon(tag_text: String = "P1", duration: float = 1.6) -> void:
+	if is_instance_valid(_beacon_node):
+		_beacon_node.queue_free()
+		_beacon_node = null
+
+	var beacon := Node2D.new()
+	beacon.name = "SpawnBeacon"
+	beacon.top_level = true
+	beacon.z_as_relative = false
+	beacon.z_index = 8
+	add_child(beacon)
+	beacon.global_position = global_position + Vector2(0.0, -36.0)
+	_beacon_node = beacon
+
+	var bg := Polygon2D.new()
+	bg.color = Color(0.09, 0.12, 0.17, 0.88)
+	bg.polygon = PackedVector2Array([
+		Vector2(-18.0, -10.0),
+		Vector2(18.0, -10.0),
+		Vector2(18.0, 10.0),
+		Vector2(-18.0, 10.0),
+	])
+	beacon.add_child(bg)
+
+	var border := Line2D.new()
+	border.closed = true
+	border.width = 1.6
+	border.default_color = Color("#5EA2FF")
+	border.points = bg.polygon
+	beacon.add_child(border)
+
+	var lbl := Label.new()
+	lbl.text = tag_text
+	lbl.position = Vector2(-18.0, -10.0)
+	lbl.size = Vector2(36.0, 20.0)
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_size_override("font_size", 12)
+	lbl.add_theme_color_override("font_color", Color("#9CC8FF"))
+	beacon.add_child(lbl)
+
+	if is_instance_valid(player_ring) and player_ring.visible:
+		player_ring.scale = Vector2(1.42, 1.42)
+		var ring_tw: Tween = player_ring.create_tween()
+		ring_tw.tween_property(player_ring, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+	var tw: Tween = beacon.create_tween()
+	tw.tween_property(beacon, "modulate:a", 0.0, 0.45).set_delay(maxf(0.2, duration - 0.45))
+	tw.tween_callback(beacon.queue_free)
+
+
+func get_sprite_texture() -> Texture2D:
+	if is_instance_valid(sprite) and sprite.visible:
+		return sprite.texture
+	return null
+
+
 func _refresh_visual_mode() -> void:
 	if not is_node_ready():
 		return
@@ -124,7 +255,12 @@ func _refresh_visual_mode() -> void:
 	var show_sprite: bool = loaded_tex != null
 	if show_sprite:
 		sprite.texture = loaded_tex
+		if is_instance_valid(shadow):
+			shadow.texture = loaded_tex
 	sprite.visible = show_sprite
+	if is_instance_valid(shadow):
+		shadow.visible = show_sprite
+		_update_shadow_transform()
 
 	for child: Node in visuals.get_children():
 		if child is Polygon2D:
@@ -176,7 +312,7 @@ func fire() -> Bullet:
 
 	target_parent.add_child(bullet)
 	bullet.global_position = spawn_pos
-	bullet.setup(forward, self, bullet_speed)
+	bullet.setup(forward, self, bullet_speed, team_color.lightened(0.22))
 	bullet.bullet_expired.connect(_on_bullet_expired)
 
 	active_bullet_count += 1
@@ -184,6 +320,7 @@ func fire() -> Bullet:
 	fire_cooldown_timer.start(fire_cooldown)
 	_recoil_visual_offset = recoil_visual_distance
 	visuals.position = Vector2(-_recoil_visual_offset, 0.0)
+	visuals.scale = recoil_squash_scale
 	_recoil_velocity = -forward * recoil_kick_speed
 	fired.emit(bullet)
 	return bullet
@@ -219,6 +356,13 @@ func die() -> void:
 	velocity = Vector2.ZERO
 	collision_shape.set_deferred("disabled", true)
 	visuals.visible = false
+	if is_instance_valid(shadow):
+		shadow.visible = false
+	if is_instance_valid(player_ring):
+		player_ring.visible = false
+	if is_instance_valid(_beacon_node):
+		_beacon_node.queue_free()
+		_beacon_node = null
 	tank_destroyed.emit(self)
 	queue_free()
 

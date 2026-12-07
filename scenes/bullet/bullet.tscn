@@ -6,6 +6,7 @@
 radius = 4.5
 
 [node name="Bullet" type="CharacterBody2D"]
+z_index = 2
 collision_layer = 4
 collision_mask = 3
 motion_mode = 1
@@ -13,6 +14,27 @@ script = ExtResource("1_bullet_script")
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="."]
 shape = SubResource("CircleShape2D_bullet")
+
+[node name="Shadow" type="Sprite2D" parent="."]
+visible = false
+z_index = -2
+modulate = Color(0.04, 0.06, 0.1, 0.32)
+scale = Vector2(0.46, 0.46)
+
+[node name="OwnerRing" type="Line2D" parent="."]
+z_index = -1
+closed = true
+width = 1.4
+default_color = Color(1, 0.92, 0.72, 0.48)
+
+[node name="Trail" type="Line2D" parent="."]
+top_level = true
+z_index = 1
+z_as_relative = false
+width = 5.4
+joint_mode = 2
+begin_cap_mode = 2
+end_cap_mode = 2
 
 [node name="Visual" type="Polygon2D" parent="."]
 color = Color(0.121569, 0.141176, 0.176471, 1)

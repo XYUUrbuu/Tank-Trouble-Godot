@@ -21,6 +21,14 @@ extends Node2D
 @export var use_sprite_art: bool = true
 @export var show_grid_lines: bool = true
 
+@export_group("Polish")
+@export var enable_wall_shadows: bool = true
+@export var wall_shadow_offset: Vector2 = Vector2(4.0, 6.0)
+@export var wall_shadow_color: Color = Color(0.04, 0.06, 0.10, 0.30)
+@export var enable_board_frame: bool = true
+@export var enable_floor_variation: bool = true
+@export_range(0.0, 0.5, 0.02) var floor_variation_ratio: float = 0.16
+
 var cols: int = 10
 var rows: int = 7
 var astar: AStar2D = AStar2D.new()
@@ -30,6 +38,7 @@ var v_walls: Array = []
 var _origin: Vector2 = Vector2.ZERO
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _merged_wall_count: int = 0
+var _wall_shadows_root: Node2D = null
 
 var _tex_floor: Texture2D = null
 var _tex_wall_h: Texture2D = null
@@ -80,6 +89,7 @@ func _clear_children() -> void:
 		remove_child(child)
 		child.queue_free()
 	_merged_wall_count = 0
+	_wall_shadows_root = null
 
 
 func _init_wall_arrays() -> void:
@@ -182,6 +192,10 @@ func _build_floor_visuals() -> void:
 	var width: float = float(cols) * cell_size
 	var height: float = float(rows) * cell_size
 
+	_build_drafting_grid()
+	if enable_board_frame:
+		_build_board_frame()
+
 	if use_sprite_art and _tex_floor != null:
 		var floor_sprite := Sprite2D.new()
 		floor_sprite.name = "FloorSprite"
@@ -191,44 +205,179 @@ func _build_floor_visuals() -> void:
 		floor_sprite.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 		floor_sprite.region_enabled = true
 		floor_sprite.region_rect = Rect2(0.0, 0.0, width, height)
-		floor_sprite.z_index = -2
+		floor_sprite.z_index = -3
 		add_child(floor_sprite)
-		return
+	else:
+		var floor_poly := Polygon2D.new()
+		floor_poly.name = "FloorWhitebox"
+		floor_poly.z_index = -3
+		floor_poly.color = GameConfig.COLOR_FLOOR
+		floor_poly.polygon = _make_rect_polygon(Rect2(_origin, Vector2(width, height)))
+		add_child(floor_poly)
 
-	var floor_poly := Polygon2D.new()
-	floor_poly.name = "FloorWhitebox"
-	floor_poly.z_index = -2
-	floor_poly.color = GameConfig.COLOR_FLOOR
-	floor_poly.polygon = PackedVector2Array([
-		_origin,
-		_origin + Vector2(width, 0.0),
-		_origin + Vector2(width, height),
-		_origin + Vector2(0.0, height),
+		if show_grid_lines:
+			var grid_root := Node2D.new()
+			grid_root.name = "GridLines"
+			grid_root.z_index = -2
+			add_child(grid_root)
+			for x: int in range(1, cols):
+				var lx: float = _origin.x + float(x) * cell_size
+				var v_line := Line2D.new()
+				v_line.width = 1.0
+				v_line.default_color = GameConfig.COLOR_GRID_LINE
+				v_line.points = PackedVector2Array([Vector2(lx, _origin.y), Vector2(lx, _origin.y + height)])
+				grid_root.add_child(v_line)
+			for y: int in range(1, rows):
+				var ly: float = _origin.y + float(y) * cell_size
+				var h_line := Line2D.new()
+				h_line.width = 1.0
+				h_line.default_color = GameConfig.COLOR_GRID_LINE
+				h_line.points = PackedVector2Array([Vector2(_origin.x, ly), Vector2(_origin.x + width, ly)])
+				grid_root.add_child(h_line)
+
+	if enable_floor_variation:
+		_build_floor_variation()
+
+
+func _build_drafting_grid() -> void:
+	var grid := Node2D.new()
+	grid.name = "DraftingGrid"
+	grid.z_index = -10
+	add_child(grid)
+
+	var line_col := Color(1.0, 1.0, 1.0, 0.032)
+	var half_w: float = 1248.0
+	var half_h: float = 864.0
+	var x: float = -half_w
+	while x <= half_w:
+		var line := Line2D.new()
+		line.width = 1.0
+		line.default_color = line_col
+		line.points = PackedVector2Array([Vector2(x, -half_h), Vector2(x, half_h)])
+		grid.add_child(line)
+		x += cell_size
+
+	var y: float = -half_h
+	while y <= half_h:
+		var line := Line2D.new()
+		line.width = 1.0
+		line.default_color = line_col
+		line.points = PackedVector2Array([Vector2(-half_w, y), Vector2(half_w, y)])
+		grid.add_child(line)
+		y += cell_size
+
+
+func _build_board_frame() -> void:
+	var outer: Rect2 = get_outer_bounds_rect()
+	var frame := Node2D.new()
+	frame.name = "BoardFrame"
+	add_child(frame)
+
+	var bezel_rect: Rect2 = outer.grow(6.0)
+	for shadow_spec: Dictionary in [
+		{"offset": Vector2(12.0, 18.0), "alpha": 0.16},
+		{"offset": Vector2(6.0, 10.0), "alpha": 0.36},
+	]:
+		var s_poly := Polygon2D.new()
+		s_poly.z_index = -5
+		s_poly.color = Color(0.03, 0.04, 0.07, float(shadow_spec["alpha"]))
+		var off: Vector2 = shadow_spec["offset"]
+		s_poly.polygon = _make_rect_polygon(Rect2(bezel_rect.position + off, bezel_rect.size))
+		frame.add_child(s_poly)
+
+	var bezel := Polygon2D.new()
+	bezel.z_index = -4
+	bezel.color = Color("#151A22")
+	bezel.polygon = _make_rect_polygon(bezel_rect)
+	frame.add_child(bezel)
+
+	var rim := Line2D.new()
+	rim.z_index = -4
+	rim.width = 1.5
+	rim.default_color = Color("#4D596C")
+	rim.points = PackedVector2Array([
+		bezel_rect.position + Vector2(0.0, 1.0),
+		Vector2(bezel_rect.end.x, bezel_rect.position.y + 1.0),
 	])
-	add_child(floor_poly)
+	frame.add_child(rim)
 
-	if show_grid_lines:
-		var grid_root := Node2D.new()
-		grid_root.name = "GridLines"
-		grid_root.z_index = -1
-		add_child(grid_root)
-		for x: int in range(1, cols):
-			var lx: float = _origin.x + float(x) * cell_size
-			var v_line := Line2D.new()
-			v_line.width = 1.0
-			v_line.default_color = GameConfig.COLOR_GRID_LINE
-			v_line.points = PackedVector2Array([Vector2(lx, _origin.y), Vector2(lx, _origin.y + height)])
-			grid_root.add_child(v_line)
-		for y: int in range(1, rows):
-			var ly: float = _origin.y + float(y) * cell_size
-			var h_line := Line2D.new()
-			h_line.width = 1.0
-			h_line.default_color = GameConfig.COLOR_GRID_LINE
-			h_line.points = PackedVector2Array([Vector2(_origin.x, ly), Vector2(_origin.x + width, ly)])
-			grid_root.add_child(h_line)
+
+func _build_floor_variation() -> void:
+	var var_root := Node2D.new()
+	var_root.name = "FloorVariation"
+	var_root.z_index = -2
+	add_child(var_root)
+
+	for y: int in range(rows):
+		for x: int in range(cols):
+			if _rng.randf() >= floor_variation_ratio:
+				continue
+			var tile_rect := Rect2(
+				_origin + Vector2(float(x) * cell_size, float(y) * cell_size),
+				Vector2(cell_size, cell_size)
+			)
+			var overlay := Polygon2D.new()
+			overlay.color = Color(0.06, 0.08, 0.12, 0.048) if _rng.randf() < 0.55 else Color(1.0, 1.0, 1.0, 0.052)
+			overlay.polygon = _make_rect_polygon(tile_rect)
+			var_root.add_child(overlay)
+
+
+func _make_rect_polygon(rect: Rect2) -> PackedVector2Array:
+	return PackedVector2Array([
+		rect.position,
+		Vector2(rect.end.x, rect.position.y),
+		rect.end,
+		Vector2(rect.position.x, rect.end.y),
+	])
+
+
+## Renders fading octagonal spawn pad highlights directly under MazeRoot.
+func spawn_pad_markers(spawns: Array[Dictionary], colors: Array[Color], duration: float = 1.6) -> void:
+	var pads_root := Node2D.new()
+	pads_root.name = "SpawnPads"
+	pads_root.z_index = -2
+	add_child(pads_root)
+
+	for i: int in range(spawns.size()):
+		var world_pos: Vector2 = spawns[i]["position"]
+		var col: Color = colors[i] if i < colors.size() else GameConfig.COLOR_BLUE
+
+		var pad := Node2D.new()
+		pad.position = world_pos
+		pads_root.add_child(pad)
+
+		var fill := Polygon2D.new()
+		fill.color = Color(col.r, col.g, col.b, 0.18)
+		var fill_pts := PackedVector2Array()
+		var ring_pts := PackedVector2Array()
+		for k: int in range(8):
+			var ang: float = TAU * float(k) / 8.0 + PI / 8.0
+			var dir := Vector2(cos(ang), sin(ang))
+			fill_pts.append(dir * 26.0)
+			ring_pts.append(dir * 28.0)
+		fill.polygon = fill_pts
+		pad.add_child(fill)
+
+		var ring := Line2D.new()
+		ring.closed = true
+		ring.width = 2.0
+		ring.default_color = Color(col.r, col.g, col.b, 0.55)
+		ring.points = ring_pts
+		pad.add_child(ring)
+
+	pads_root.scale = Vector2.ONE
+	var tw: Tween = pads_root.create_tween()
+	tw.tween_property(pads_root, "modulate:a", 0.0, duration).set_delay(duration * 0.35)
+	tw.tween_callback(pads_root.queue_free)
 
 
 func _build_wall_nodes() -> void:
+	if enable_wall_shadows:
+		_wall_shadows_root = Node2D.new()
+		_wall_shadows_root.name = "WallShadows"
+		_wall_shadows_root.z_index = -1
+		add_child(_wall_shadows_root)
+
 	# Merge contiguous horizontal wall segments along each row edge
 	for y: int in range(rows + 1):
 		var x: int = 0
@@ -260,7 +409,7 @@ func _build_wall_nodes() -> void:
 		var corner_scale: float = wall_thickness / 24.0
 		var corners_root := Node2D.new()
 		corners_root.name = "WallCorners"
-		corners_root.z_index = 2
+		corners_root.z_index = 4
 		add_child(corners_root)
 
 		for vy: int in range(rows + 1):
@@ -314,7 +463,7 @@ func _create_merged_wall(is_horizontal: bool, seg_start: int, seg_end: int, fixe
 		wall_sprite.region_enabled = true
 		wall_sprite.region_rect = Rect2(0.0, 0.0, span_len, 24.0)
 		wall_sprite.scale = Vector2(1.0, wall_thickness / 24.0)
-		wall_sprite.z_index = 1
+		wall_sprite.z_index = 3
 		body.add_child(wall_sprite)
 	elif (not is_horizontal) and use_sprite_art and _tex_wall_v != null:
 		var wall_sprite := Sprite2D.new()
@@ -323,14 +472,14 @@ func _create_merged_wall(is_horizontal: bool, seg_start: int, seg_end: int, fixe
 		wall_sprite.region_enabled = true
 		wall_sprite.region_rect = Rect2(0.0, 0.0, 24.0, span_len)
 		wall_sprite.scale = Vector2(wall_thickness / 24.0, 1.0)
-		wall_sprite.z_index = 1
+		wall_sprite.z_index = 3
 		body.add_child(wall_sprite)
 	else:
 		var hx: float = phys_size.x * 0.5
 		var hy: float = phys_size.y * 0.5
 		var poly := Polygon2D.new()
 		poly.color = GameConfig.COLOR_WALL
-		poly.z_index = 1
+		poly.z_index = 3
 		poly.polygon = PackedVector2Array([
 			Vector2(-hx, -hy),
 			Vector2(hx, -hy),
@@ -338,6 +487,20 @@ func _create_merged_wall(is_horizontal: bool, seg_start: int, seg_end: int, fixe
 			Vector2(-hx, hy),
 		])
 		body.add_child(poly)
+
+	if is_instance_valid(_wall_shadows_root):
+		var shx: float = phys_size.x * 0.5
+		var shy: float = phys_size.y * 0.5
+		var shadow := Polygon2D.new()
+		shadow.position = center_pos + wall_shadow_offset
+		shadow.color = wall_shadow_color
+		shadow.polygon = PackedVector2Array([
+			Vector2(-shx, -shy),
+			Vector2(shx, -shy),
+			Vector2(shx, shy),
+			Vector2(-shx, shy),
+		])
+		_wall_shadows_root.add_child(shadow)
 
 	add_child(body)
 	_merged_wall_count += 1

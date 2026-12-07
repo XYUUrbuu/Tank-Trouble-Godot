@@ -1,11 +1,12 @@
 class_name HUD
 extends Control
-## Match HUD showing top 4-faction scoreboard, ammo counter, 2.5s countdown, and round result banner.
+## Match HUD showing top 4-faction scoreboard, ammo icons, OUT badges, 2.5s countdown, and animated banners.
 
 @onready var top_bar: PanelContainer = $TopBar
 @onready var left_cards: HBoxContainer = $TopBar/Margin/BarHBox/LeftCards
 @onready var right_cards: HBoxContainer = $TopBar/Margin/BarHBox/RightCards
 @onready var round_label: Label = $TopBar/Margin/BarHBox/CenterInfo/RoundLabel
+@onready var ammo_icons: HBoxContainer = $TopBar/Margin/BarHBox/CenterInfo/AmmoIcons
 @onready var ammo_label: Label = $TopBar/Margin/BarHBox/CenterInfo/AmmoLabel
 @onready var countdown_banner: PanelContainer = $CountdownBanner
 @onready var countdown_label: Label = $CountdownBanner/CountdownMargin/CountdownLabel
@@ -15,12 +16,18 @@ extends Control
 @onready var bottom_hint_label: Label = $BottomHintLabel
 
 var _card_nodes: Dictionary = {}
+var _card_styles: Dictionary = {}
 var _score_labels: Dictionary = {}
+var _out_badges: Dictionary = {}
+var _last_scores: Dictionary = {0: 0, 1: 0, 2: 0, 3: 0}
+var _ammo_icon_nodes: Array[Control] = []
+var _last_ammo_remaining: int = 5
 
 
 func _ready() -> void:
 	_style_static_panels()
 	_build_faction_cards()
+	_build_ammo_icons(GameConfig.TANK_MAX_BULLETS)
 	hide_countdown()
 	hide_round_result()
 
@@ -55,7 +62,9 @@ func _build_faction_cards() -> void:
 	_clear_container(left_cards)
 	_clear_container(right_cards)
 	_card_nodes.clear()
+	_card_styles.clear()
 	_score_labels.clear()
+	_out_badges.clear()
 
 	for i: int in range(GameConfig.TANK_SLOTS.size()):
 		var slot: Dictionary = GameConfig.TANK_SLOTS[i]
@@ -71,7 +80,7 @@ func _create_score_card(slot: Dictionary) -> PanelContainer:
 
 	var card := PanelContainer.new()
 	card.name = "FactionCard_%d" % tank_id
-	card.custom_minimum_size = Vector2(204.0, 50.0)
+	card.custom_minimum_size = Vector2(212.0, 50.0)
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	var card_style := StyleBoxFlat.new()
@@ -131,9 +140,30 @@ func _create_score_card(slot: Dictionary) -> PanelContainer:
 	role_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	info_vbox.add_child(role_lbl)
 
+	var out_badge := PanelContainer.new()
+	out_badge.name = "OutBadge"
+	out_badge.visible = false
+	out_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	out_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var badge_style := StyleBoxFlat.new()
+	badge_style.bg_color = Color("#E5484D")
+	badge_style.set_corner_radius_all(4)
+	badge_style.content_margin_left = 5
+	badge_style.content_margin_right = 5
+	badge_style.content_margin_top = 1
+	badge_style.content_margin_bottom = 1
+	out_badge.add_theme_stylebox_override("panel", badge_style)
+	var out_lbl := Label.new()
+	out_lbl.text = "OUT"
+	out_lbl.add_theme_font_size_override("font_size", 10)
+	out_lbl.add_theme_color_override("font_color", Color("#FFFFFF"))
+	out_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	out_badge.add_child(out_lbl)
+	hbox.add_child(out_badge)
+
 	var score_lbl := Label.new()
 	score_lbl.text = "0"
-	score_lbl.custom_minimum_size = Vector2(36.0, 0.0)
+	score_lbl.custom_minimum_size = Vector2(32.0, 0.0)
 	score_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	score_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	score_lbl.add_theme_font_size_override("font_size", 22)
@@ -142,8 +172,35 @@ func _create_score_card(slot: Dictionary) -> PanelContainer:
 	hbox.add_child(score_lbl)
 
 	_card_nodes[tank_id] = card
+	_card_styles[tank_id] = card_style
 	_score_labels[tank_id] = score_lbl
+	_out_badges[tank_id] = out_badge
 	return card
+
+
+func _build_ammo_icons(count: int) -> void:
+	_clear_container(ammo_icons)
+	_ammo_icon_nodes.clear()
+
+	var tex: Texture2D = ResourceLoader.load(GameConfig.TEXTURE_BULLET) as Texture2D if ResourceLoader.exists(GameConfig.TEXTURE_BULLET) else null
+	for _i: int in range(count):
+		var icon_ctrl: Control
+		if tex != null:
+			var tr := TextureRect.new()
+			tr.texture = tex
+			tr.custom_minimum_size = Vector2(16.0, 16.0)
+			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			icon_ctrl = tr
+		else:
+			var cr := ColorRect.new()
+			cr.custom_minimum_size = Vector2(12.0, 12.0)
+			cr.color = Color("#9CC8FF")
+			icon_ctrl = cr
+		icon_ctrl.pivot_offset = Vector2(8.0, 8.0)
+		icon_ctrl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ammo_icons.add_child(icon_ctrl)
+		_ammo_icon_nodes.append(icon_ctrl)
 
 
 func _clear_container(container: Node) -> void:
@@ -157,11 +214,43 @@ func set_visible_for_match(show_hud: bool) -> void:
 
 
 func update_scores(scores: Dictionary, _target_score: int) -> void:
+	var all_zero: bool = true
+	for k: Variant in scores.keys():
+		if int(scores[k]) != 0:
+			all_zero = false
+			break
+
 	for key: Variant in _score_labels.keys():
 		var tid: int = int(key)
+		var new_val: int = int(scores.get(tid, 0))
+		var prev_val: int = int(_last_scores.get(tid, 0))
 		var lbl: Label = _score_labels[tid] as Label
 		if is_instance_valid(lbl):
-			lbl.text = str(int(scores.get(tid, 0)))
+			lbl.text = str(new_val)
+			if not all_zero and new_val > prev_val:
+				_animate_score_gain(tid, lbl)
+		_last_scores[tid] = new_val
+
+
+func _animate_score_gain(tank_id: int, lbl: Label) -> void:
+	lbl.pivot_offset = lbl.size * 0.5
+	lbl.scale = Vector2(1.48, 1.48)
+	var tw: Tween = lbl.create_tween()
+	tw.tween_property(lbl, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+	if _card_styles.has(tank_id):
+		var st: StyleBoxFlat = _card_styles[tank_id] as StyleBoxFlat
+		if st != null:
+			st.border_color = Color("#FFD166")
+			st.set_border_width_all(2)
+			var card: PanelContainer = _card_nodes[tank_id] as PanelContainer
+			if is_instance_valid(card):
+				var btw: Tween = card.create_tween()
+				btw.tween_interval(0.45)
+				btw.tween_callback(func() -> void:
+					st.border_color = Color("#343E4F")
+					st.set_border_width_all(1)
+				)
 
 
 func set_round_number(round_num: int, target_score: int) -> void:
@@ -172,7 +261,11 @@ func set_tank_alive(tank_id: int, alive: bool) -> void:
 	if _card_nodes.has(tank_id):
 		var card: PanelContainer = _card_nodes[tank_id] as PanelContainer
 		if is_instance_valid(card):
-			card.modulate.a = 1.0 if alive else 0.42
+			card.modulate.a = 1.0 if alive else 0.45
+	if _out_badges.has(tank_id):
+		var badge: Control = _out_badges[tank_id] as Control
+		if is_instance_valid(badge):
+			badge.visible = not alive
 
 
 func reset_all_alive() -> void:
@@ -180,10 +273,44 @@ func reset_all_alive() -> void:
 		var card: PanelContainer = _card_nodes[key] as PanelContainer
 		if is_instance_valid(card):
 			card.modulate.a = 1.0
+	for key: Variant in _out_badges.keys():
+		var badge: Control = _out_badges[key] as Control
+		if is_instance_valid(badge):
+			badge.visible = false
 
 
 func update_player_ammo(remaining: int, maximum: int) -> void:
-	ammo_label.text = "弹匣: %d / %d" % [maxi(0, remaining), maxi(0, maximum)]
+	var clamped_max: int = maxi(1, maximum)
+	var clamped_rem: int = clampi(remaining, 0, clamped_max)
+	ammo_label.text = "弹匣: %d / %d" % [clamped_rem, clamped_max]
+
+	if _ammo_icon_nodes.size() != clamped_max:
+		_build_ammo_icons(clamped_max)
+
+	for i: int in range(_ammo_icon_nodes.size()):
+		var icon: Control = _ammo_icon_nodes[i]
+		if not is_instance_valid(icon):
+			continue
+		var filled: bool = i < clamped_rem
+		icon.modulate = Color(1.0, 1.0, 1.0, 1.0) if filled else Color(0.35, 0.40, 0.48, 0.35)
+		if filled and clamped_rem > _last_ammo_remaining and i == clamped_rem - 1:
+			icon.scale = Vector2(1.38, 1.38)
+			var tw: Tween = icon.create_tween()
+			tw.tween_property(icon, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+	_last_ammo_remaining = clamped_rem
+
+
+func get_ammo_icon_count() -> int:
+	return _ammo_icon_nodes.size()
+
+
+func is_out_badge_visible(tank_id: int) -> bool:
+	if _out_badges.has(tank_id):
+		var badge: Control = _out_badges[tank_id] as Control
+		if is_instance_valid(badge):
+			return badge.visible
+	return false
 
 
 func show_countdown(seconds_left: float) -> void:
@@ -206,6 +333,13 @@ func show_round_result(winner_name: String, winner_color: Color, is_draw: bool) 
 		result_title_label.add_theme_color_override("font_color", winner_color.lightened(0.25))
 	result_subtitle_label.text = "即将进入下一回合..."
 	round_result_banner.visible = true
+	round_result_banner.pivot_offset = round_result_banner.size * 0.5
+	round_result_banner.scale = Vector2(0.86, 0.86)
+	round_result_banner.modulate.a = 0.0
+	var tw: Tween = round_result_banner.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(round_result_banner, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(round_result_banner, "modulate:a", 1.0, 0.16)
 
 
 func hide_round_result() -> void:

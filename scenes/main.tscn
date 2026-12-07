@@ -1,9 +1,18 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scripts/core/main.gd" id="1_main_script"]
 [ext_resource type="PackedScene" path="res://scenes/arena.tscn" id="2_arena_scene"]
 [ext_resource type="PackedScene" path="res://scenes/ui/hud.tscn" id="3_hud_scene"]
 [ext_resource type="PackedScene" path="res://scenes/ui/menu_overlay.tscn" id="4_menu_scene"]
+[ext_resource type="Shader" path="res://assets/shaders/screen_vignette.gdshader" id="5_vignette_shader"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_vignette"]
+shader = ExtResource("5_vignette_shader")
+shader_parameter/ambient_strength = 0.16
+shader_parameter/ambient_softness = 0.52
+shader_parameter/ambient_color = Color(0.04, 0.06, 0.1, 1)
+shader_parameter/danger_intensity = 0.0
+shader_parameter/danger_color = Color(0.96, 0.65, 0.14, 1)
 
 [node name="Main" type="Node"]
 process_mode = 3
@@ -22,9 +31,32 @@ process_mode = 1
 wait_time = 1.6
 one_shot = true
 
+[node name="AttractResetTimer" type="Timer" parent="."]
+process_mode = 1
+wait_time = 2.0
+one_shot = true
+
 [node name="CanvasLayer" type="CanvasLayer" parent="."]
 process_mode = 3
 
+[node name="VignetteRect" type="ColorRect" parent="CanvasLayer"]
+material = SubResource("ShaderMaterial_vignette")
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
 [node name="HUD" parent="CanvasLayer" instance=ExtResource("3_hud_scene")]
+
+[node name="TransitionRect" type="ColorRect" parent="CanvasLayer"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.08, 0.1, 0.14, 0)
 
 [node name="MenuOverlay" parent="CanvasLayer" instance=ExtResource("4_menu_scene")]

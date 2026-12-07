@@ -1,6 +1,6 @@
 class_name MenuOverlay
 extends Control
-## Manages Title, Pause, and Match Victory overlay panels above the arena.
+## Manages Title, Pause, and Match Victory overlay panels with smooth tweens and UI audio.
 
 signal start_match_requested(target_score: int)
 signal resume_requested()
@@ -137,6 +137,14 @@ func _populate_faction_previews() -> void:
 
 
 func _connect_buttons() -> void:
+	for btn: Button in [
+		minus_score_btn, plus_score_btn, start_button,
+		resume_button, mute_button, skip_round_button, restart_match_button, pause_title_button,
+		play_again_button, victory_title_button,
+	]:
+		btn.mouse_entered.connect(func() -> void: _play_ui_sfx(&"play_ui_hover"))
+		btn.pressed.connect(func() -> void: _play_ui_sfx(&"play_ui_click"))
+
 	minus_score_btn.pressed.connect(func() -> void:
 		_target_score = clampi(_target_score - 1, 1, 15)
 		_refresh_target_score_label()
@@ -160,12 +168,18 @@ func _connect_buttons() -> void:
 	victory_title_button.pressed.connect(func() -> void: return_to_title_requested.emit())
 
 
-func _refresh_target_score_label() -> void:
-	target_score_label.text = "目标胜场: %d 分" % _target_score
-
-
 func _get_sfx() -> Node:
 	return get_node_or_null("/root/SfxManager")
+
+
+func _play_ui_sfx(method_name: StringName) -> void:
+	var sfx: Node = _get_sfx()
+	if sfx != null and sfx.has_method(method_name):
+		sfx.call(method_name)
+
+
+func _refresh_target_score_label() -> void:
+	target_score_label.text = "目标胜场: %d 分" % _target_score
 
 
 func _refresh_mute_button() -> void:
@@ -174,14 +188,27 @@ func _refresh_mute_button() -> void:
 	mute_button.text = "音效: 关" if muted else "音效: 开"
 
 
+func _animate_panel_in(panel: PanelContainer) -> void:
+	panel.pivot_offset = panel.size * 0.5
+	panel.scale = Vector2(0.90, 0.90)
+	panel.modulate.a = 0.0
+	var tw: Tween = panel.create_tween()
+	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	tw.set_parallel(true)
+	tw.tween_property(panel, "scale", Vector2.ONE, 0.20).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(panel, "modulate:a", 1.0, 0.16)
+
+
 func show_title(current_target_score: int) -> void:
 	_target_score = clampi(current_target_score, 1, 15)
 	_refresh_target_score_label()
 	visible = true
 	backdrop.visible = true
+	backdrop.color = Color(0.06, 0.08, 0.12, 0.46)
 	title_panel.visible = true
 	pause_panel.visible = false
 	victory_panel.visible = false
+	_animate_panel_in(title_panel)
 	start_button.grab_focus()
 
 
@@ -189,15 +216,18 @@ func show_pause() -> void:
 	_refresh_mute_button()
 	visible = true
 	backdrop.visible = true
+	backdrop.color = Color(0.06, 0.08, 0.12, 0.62)
 	title_panel.visible = false
 	pause_panel.visible = true
 	victory_panel.visible = false
+	_animate_panel_in(pause_panel)
 	resume_button.grab_focus()
 
 
 func show_victory(winner_name: String, winner_color: Color, scores: Dictionary, target_score: int) -> void:
 	visible = true
 	backdrop.visible = true
+	backdrop.color = Color(0.06, 0.08, 0.12, 0.62)
 	title_panel.visible = false
 	pause_panel.visible = false
 	victory_panel.visible = true
@@ -205,6 +235,7 @@ func show_victory(winner_name: String, winner_color: Color, scores: Dictionary, 
 	victory_title_label.text = "%s 赢得整场比赛！（率先达到 %d 分）" % [winner_name, target_score]
 	victory_title_label.add_theme_color_override("font_color", winner_color.lightened(0.22))
 	_populate_standings(scores)
+	_animate_panel_in(victory_panel)
 	play_again_button.grab_focus()
 
 

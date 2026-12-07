@@ -41,10 +41,10 @@ mouse_filter = 2
 theme_override_constants/separation = 10
 
 [node name="CenterInfo" type="VBoxContainer" parent="TopBar/Margin/BarHBox"]
-custom_minimum_size = Vector2(210, 0)
+custom_minimum_size = Vector2(214, 0)
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 2
+theme_override_constants/separation = 4
 alignment = 1
 
 [node name="RoundLabel" type="Label" parent="TopBar/Margin/BarHBox/CenterInfo"]
@@ -54,10 +54,17 @@ theme_override_font_sizes/font_size = 14
 text = "第 1 回合  ·  先得 5 分胜"
 horizontal_alignment = 1
 
+[node name="AmmoIcons" type="HBoxContainer" parent="TopBar/Margin/BarHBox/CenterInfo"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 5
+alignment = 1
+
 [node name="AmmoLabel" type="Label" parent="TopBar/Margin/BarHBox/CenterInfo"]
+visible = false
 layout_mode = 2
 theme_override_colors/font_color = Color(0.556863, 0.772549, 0.992157, 1)
-theme_override_font_sizes/font_size = 13
+theme_override_font_sizes/font_size = 12
 text = "弹匣: 5 / 5"
 horizontal_alignment = 1
 
@@ -151,7 +158,7 @@ offset_bottom = -6.0
 grow_horizontal = 2
 grow_vertical = 0
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.28, 0.33, 0.4, 0.9)
+theme_override_colors/font_color = Color(0.75, 0.8, 0.87, 0.85)
 theme_override_font_sizes/font_size = 12
 text = "WASD / 方向键: 移动转向  ·  Space / J / Enter: 开火  ·  Esc / P: 暂停  ·  R: 换图"
 horizontal_alignment = 1

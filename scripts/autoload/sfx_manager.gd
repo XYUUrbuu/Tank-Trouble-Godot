@@ -76,6 +76,14 @@ func _synthesize_sfx(sfx_name: StringName) -> AudioStreamWAV:
 			return _synth_draw()
 		&"pickup":
 			return _synth_pickup()
+		&"ui_hover":
+			return _synth_ui_hover()
+		&"ui_click":
+			return _synth_ui_click()
+		&"countdown_tick":
+			return _synth_countdown_tick()
+		&"bullet_expire":
+			return _synth_bullet_expire()
 		_:
 			return _synth_bounce()
 
@@ -173,6 +181,67 @@ func _synth_pickup() -> AudioStreamWAV:
 	var tail_dur: float = 0.07
 	var total_dur: float = note_dur * 2.0 + tail_dur
 	return _synth_arpeggio(notes, note_dur, tail_dur, total_dur)
+
+
+func _synth_ui_hover() -> AudioStreamWAV:
+	var duration: float = 0.035
+	var count: int = int(round(duration * float(MIX_RATE)))
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	var phase: float = 0.0
+	var dt: float = 1.0 / float(MIX_RATE)
+	for i: int in range(count):
+		var t: float = float(i) * dt
+		var freq: float = lerpf(980.0, 1240.0, clampf(t / duration, 0.0, 1.0))
+		phase += TAU * freq * dt
+		samples[i] = sin(phase) * exp(-85.0 * t) * 0.48
+	return _encode_wav(samples)
+
+
+func _synth_ui_click() -> AudioStreamWAV:
+	var duration: float = 0.06
+	var count: int = int(round(duration * float(MIX_RATE)))
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	var phase: float = 0.0
+	var lp: float = 0.0
+	var dt: float = 1.0 / float(MIX_RATE)
+	for i: int in range(count):
+		var t: float = float(i) * dt
+		var freq: float = lerpf(680.0, 440.0, clampf(t / 0.035, 0.0, 1.0))
+		phase += TAU * freq * dt
+		lp = lerpf(lp, _rng.randf_range(-1.0, 1.0), 0.35)
+		samples[i] = (sin(phase) * exp(-55.0 * t) * 0.72 + lp * exp(-120.0 * t) * 0.25)
+	return _encode_wav(samples)
+
+
+func _synth_countdown_tick() -> AudioStreamWAV:
+	var duration: float = 0.055
+	var count: int = int(round(duration * float(MIX_RATE)))
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	var phase: float = 0.0
+	var dt: float = 1.0 / float(MIX_RATE)
+	for i: int in range(count):
+		var t: float = float(i) * dt
+		phase += TAU * 880.0 * dt
+		var env: float = exp(-62.0 * t)
+		samples[i] = (sin(phase) * 0.76 + sin(phase * 1.5) * 0.24) * env * 0.68
+	return _encode_wav(samples)
+
+
+func _synth_bullet_expire() -> AudioStreamWAV:
+	var duration: float = 0.065
+	var count: int = int(round(duration * float(MIX_RATE)))
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	var lp: float = 0.0
+	var dt: float = 1.0 / float(MIX_RATE)
+	for i: int in range(count):
+		var t: float = float(i) * dt
+		lp = lerpf(lp, _rng.randf_range(-1.0, 1.0), 0.22)
+		samples[i] = lp * exp(-52.0 * t) * 0.62
+	return _encode_wav(samples)
 
 
 func _synth_arpeggio(notes: Array[float], note_dur: float, last_dur: float, total_dur: float) -> AudioStreamWAV:
@@ -293,6 +362,23 @@ func play_draw() -> bool:
 
 func play_pickup() -> bool:
 	return play_sfx(&"pickup", -2.0, 0.98, 1.06, 0.0)
+
+
+func play_ui_hover() -> bool:
+	return play_sfx(&"ui_hover", -14.0, 0.98, 1.04, 0.04)
+
+
+func play_ui_click() -> bool:
+	return play_sfx(&"ui_click", -6.0, 0.96, 1.04, 0.03)
+
+
+func play_countdown_tick(urgency: float = 0.0) -> bool:
+	var p: float = lerpf(0.95, 1.32, clampf(urgency, 0.0, 1.0))
+	return play_sfx(&"countdown_tick", -5.5, p, p, 0.0)
+
+
+func play_bullet_expire() -> bool:
+	return play_sfx(&"bullet_expire", -11.0, 0.90, 1.12, 0.04)
 
 
 func set_muted(muted: bool) -> void:

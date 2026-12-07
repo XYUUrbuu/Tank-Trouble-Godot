@@ -1,6 +1,6 @@
 class_name FXManager
 extends Node2D
-## Manages transient combat effects (muzzle flash, bounce sparks, explosions) and persistent scorch marks.
+## Manages combat FX (additive flashes/sparks, shockwaves, explosions, tread marks) and scorch/wreckage.
 
 @export var use_sprite_fx: bool = true
 
@@ -24,19 +24,29 @@ extends Node2D
 @export var scorch_alpha: float = 0.72
 @export var max_scorch_marks: int = 24
 
+@export_group("Tread Marks")
+@export var max_track_marks: int = 160
+@export var track_mark_lifetime: float = 4.8
+
 var _tex_explosion: Texture2D = null
 var _tex_muzzle: Texture2D = null
 var _tex_spark_ricochet: Texture2D = null
 var _tex_spark_impact: Texture2D = null
 var _tex_scorch: Texture2D = null
+var _tex_soot_radial: ImageTexture = null
+var _add_material: CanvasItemMaterial = null
 
-var _scorch_nodes: Array[Node2D] = []
+var _scorch_nodes: Array = []
+var _track_nodes: Array = []
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 
 func _ready() -> void:
 	_rng.randomize()
+	_add_material = CanvasItemMaterial.new()
+	_add_material.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	_load_textures()
+	_tex_soot_radial = _generate_radial_soot_texture(64)
 
 
 func _load_textures() -> void:
@@ -53,7 +63,20 @@ func _try_load(path: String) -> Texture2D:
 	return ResourceLoader.load(path) as Texture2D
 
 
-## Spawns a brief directional muzzle flash sprite/cone at world_pos oriented along angle.
+func _generate_radial_soot_texture(size_px: int) -> ImageTexture:
+	var img: Image = Image.create(size_px, size_px, false, Image.FORMAT_RGBA8)
+	var half: float = float(size_px) * 0.5
+	for y: int in range(size_px):
+		for x: int in range(size_px):
+			var dx: float = (float(x) + 0.5 - half) / half
+			var dy: float = (float(y) + 0.5 - half) / half
+			var r: float = sqrt(dx * dx + dy * dy)
+			var a: float = clampf(pow(maxf(0.0, 1.0 - r), 1.65) * 0.62, 0.0, 1.0)
+			img.set_pixel(x, y, Color(0.07, 0.08, 0.10, a))
+	return ImageTexture.create_from_image(img)
+
+
+## Spawns a directional additive muzzle flash and tiny drifting barrel smoke wisp.
 func spawn_muzzle_flash(world_pos: Vector2, angle: float) -> Node2D:
 	var node: Node2D
 	if use_sprite_fx and _tex_muzzle != null:
@@ -73,6 +96,7 @@ func spawn_muzzle_flash(world_pos: Vector2, angle: float) -> Node2D:
 
 	node.name = "MuzzleFlash"
 	node.z_index = 6
+	node.material = _add_material
 	add_child(node)
 	node.global_position = world_pos
 	node.rotation = angle
@@ -83,10 +107,89 @@ func spawn_muzzle_flash(world_pos: Vector2, angle: float) -> Node2D:
 	tw.tween_property(node, "scale", Vector2(muzzle_flash_scale * 1.15, muzzle_flash_scale * 1.15), muzzle_flash_duration)
 	tw.tween_property(node, "modulate:a", 0.0, muzzle_flash_duration)
 	tw.chain().tween_callback(node.queue_free)
+
+	_spawn_muzzle_smoke(world_pos, angle)
 	return node
 
 
-## Spawns a wall bounce spark sprite rotated outward along normal plus golden spark particles.
+func _spawn_muzzle_smoke(world_pos: Vector2, angle: float) -> void:
+	var smoke := _create_burst_particles(
+		"MuzzleSmoke",
+		6,
+		3,
+		0.26,
+		0.9,
+		Vector2.RIGHT.rotated(angle),
+		28.0,
+		32.0,
+		68.0,
+		110.0,
+		160.0,
+		2.5,
+		4.8,
+		Color(0.65, 0.69, 0.75, 0.42),
+		Color(0.65, 0.69, 0.75, 0.0)
+	)
+	smoke.global_position = world_pos
+	smoke.emitting = true
+
+
+## Spawns a brief pale smoke puff when a bullet expires at the end of its lifetime.
+func spawn_bullet_expire_puff(world_pos: Vector2) -> void:
+	var puff := _create_burst_particles(
+		"BulletExpirePuff",
+		5,
+		5,
+		0.22,
+		1.0,
+		Vector2.RIGHT,
+		180.0,
+		18.0,
+		52.0,
+		130.0,
+		180.0,
+		2.5,
+		4.5,
+		Color(0.75, 0.78, 0.84, 0.55),
+		Color(0.75, 0.78, 0.84, 0.0)
+	)
+	puff.global_position = world_pos
+	puff.emitting = true
+
+
+## Stamps a fading tank tread impression onto the arena floor.
+func spawn_track_mark(world_pos: Vector2, angle: float) -> Node2D:
+	var mark := Node2D.new()
+	mark.name = "TrackMark"
+	mark.z_index = -2
+
+	var tread_col := Color(0.14, 0.17, 0.22, 0.20)
+	for offset_y: float in [-12.5, 12.5]:
+		var pad := Polygon2D.new()
+		pad.position = Vector2(0.0, offset_y)
+		pad.color = tread_col
+		pad.polygon = PackedVector2Array([
+			Vector2(-5.5, -2.0),
+			Vector2(5.5, -2.0),
+			Vector2(5.5, 2.0),
+			Vector2(-5.5, 2.0),
+		])
+		mark.add_child(pad)
+
+	add_child(mark)
+	mark.global_position = world_pos
+	mark.rotation = angle
+	_track_nodes.append(mark)
+
+	var tw: Tween = mark.create_tween()
+	tw.tween_property(mark, "modulate:a", 0.0, track_mark_lifetime)
+	tw.tween_callback(mark.queue_free)
+
+	_prune_and_cap(_track_nodes, max_track_marks)
+	return mark
+
+
+## Spawns an additive outward wall-bounce spark sprite plus golden spark particles.
 func spawn_ricochet_spark(world_pos: Vector2, normal: Vector2) -> Node2D:
 	var safe_normal: Vector2 = normal.normalized() if normal.length_squared() > 0.0001 else Vector2.UP
 
@@ -108,6 +211,7 @@ func spawn_ricochet_spark(world_pos: Vector2, normal: Vector2) -> Node2D:
 
 	spark_node.name = "RicochetSpark"
 	spark_node.z_index = 5
+	spark_node.material = _add_material
 	add_child(spark_node)
 	spark_node.global_position = world_pos
 	# spark_ricochet.png sprays left (-X), so rotate by normal.angle() + PI to point outward.
@@ -120,49 +224,60 @@ func spawn_ricochet_spark(world_pos: Vector2, normal: Vector2) -> Node2D:
 	tw.tween_property(spark_node, "modulate:a", 0.0, ricochet_spark_duration)
 	tw.chain().tween_callback(spark_node.queue_free)
 
-	var particles := CPUParticles2D.new()
-	particles.name = "RicochetParticles"
-	particles.z_index = 5
-	particles.one_shot = true
-	particles.explosiveness = 1.0
-	particles.amount = ricochet_particle_count
-	particles.lifetime = 0.18
-	particles.direction = safe_normal
-	particles.spread = 58.0
-	particles.initial_velocity_min = 90.0
-	particles.initial_velocity_max = 190.0
-	particles.gravity = Vector2.ZERO
-	particles.damping_min = 240.0
-	particles.damping_max = 320.0
-	particles.scale_amount_min = 2.0
-	particles.scale_amount_max = 3.5
-	particles.color_ramp = _make_fade_gradient(Color("#FFE082"), Color("#FF9F1C", 0.0))
-	particles.finished.connect(particles.queue_free)
-	add_child(particles)
+	var particles := _create_burst_particles(
+		"RicochetParticles",
+		5,
+		ricochet_particle_count,
+		0.18,
+		1.0,
+		safe_normal,
+		58.0,
+		90.0,
+		190.0,
+		240.0,
+		320.0,
+		2.0,
+		3.5,
+		Color("#FFE082"),
+		Color("#FF9F1C", 0.0)
+	)
 	particles.global_position = world_pos
 	particles.emitting = true
 
 	return spark_node
 
 
-## Spawns a tank explosion: ground scorch mark, impact star, 6-frame sheet, faction debris, and smoke.
-func spawn_tank_explosion(world_pos: Vector2, faction_color: Color) -> void:
-	_spawn_scorch_mark(world_pos)
+## Spawns a tank explosion: scorch + wreckage, impact star, shockwave, 6-frame sheet, debris, and smoke.
+func spawn_tank_explosion(
+	world_pos: Vector2,
+	faction_color: Color,
+	tank_angle: float = 0.0,
+	tank_texture: Texture2D = null
+) -> void:
+	_spawn_scorch_mark(world_pos, tank_angle, tank_texture)
 	_spawn_impact_star(world_pos)
+	_spawn_shockwave_ring(world_pos, faction_color)
 	_spawn_explosion_anim(world_pos)
 	_spawn_debris_particles(world_pos, faction_color)
 	_spawn_smoke_particles(world_pos)
 
 
-func _spawn_scorch_mark(world_pos: Vector2) -> void:
+func _spawn_scorch_mark(world_pos: Vector2, tank_angle: float, tank_texture: Texture2D) -> void:
 	var scorch := Node2D.new()
 	scorch.name = "ScorchMark"
 	scorch.z_index = -1
 
-	var soot := Polygon2D.new()
-	soot.color = Color(0.10, 0.11, 0.13, 0.42)
-	soot.polygon = _make_circle_polygon(18.0, 12)
-	scorch.add_child(soot)
+	if _tex_soot_radial != null:
+		var soot_sprite := Sprite2D.new()
+		soot_sprite.name = "RadialSoot"
+		soot_sprite.texture = _tex_soot_radial
+		soot_sprite.scale = Vector2(0.95, 0.95)
+		scorch.add_child(soot_sprite)
+	else:
+		var soot := Polygon2D.new()
+		soot.color = Color(0.10, 0.11, 0.13, 0.42)
+		soot.polygon = _make_circle_polygon(18.0, 12)
+		scorch.add_child(soot)
 
 	if use_sprite_fx and _tex_scorch != null:
 		var sp := Sprite2D.new()
@@ -172,16 +287,20 @@ func _spawn_scorch_mark(world_pos: Vector2) -> void:
 		sp.modulate = Color(0.28, 0.28, 0.30, scorch_alpha)
 		scorch.add_child(sp)
 
+	if use_sprite_fx and tank_texture != null:
+		var wreck := Sprite2D.new()
+		wreck.name = "WreckageSprite"
+		wreck.texture = tank_texture
+		wreck.position = Vector2(4.0, 0.5).rotated(tank_angle)
+		wreck.rotation = tank_angle + _rng.randf_range(-0.22, 0.22)
+		wreck.scale = Vector2(0.78, 0.78)
+		wreck.modulate = Color(0.22, 0.22, 0.24, 0.86)
+		scorch.add_child(wreck)
+
 	add_child(scorch)
 	scorch.global_position = world_pos
 	_scorch_nodes.append(scorch)
-
-	while _scorch_nodes.size() > max_scorch_marks:
-		var oldest: Node2D = _scorch_nodes.pop_front() as Node2D
-		if is_instance_valid(oldest):
-			if oldest.get_parent() == self:
-				remove_child(oldest)
-			oldest.queue_free()
+	_prune_and_cap(_scorch_nodes, max_scorch_marks)
 
 
 func _spawn_impact_star(world_pos: Vector2) -> void:
@@ -198,6 +317,7 @@ func _spawn_impact_star(world_pos: Vector2) -> void:
 
 	star.name = "ImpactSpark"
 	star.z_index = 7
+	star.material = _add_material
 	add_child(star)
 	star.global_position = world_pos
 	star.rotation = _rng.randf_range(-PI, PI)
@@ -208,6 +328,28 @@ func _spawn_impact_star(world_pos: Vector2) -> void:
 	tw.tween_property(star, "scale", Vector2(impact_spark_scale * 1.25, impact_spark_scale * 1.25), impact_spark_duration)
 	tw.tween_property(star, "modulate:a", 0.0, impact_spark_duration)
 	tw.chain().tween_callback(star.queue_free)
+
+
+func _spawn_shockwave_ring(world_pos: Vector2, faction_color: Color) -> void:
+	var ring := Line2D.new()
+	ring.name = "ShockwaveRing"
+	ring.z_index = 7
+	ring.closed = true
+	ring.width = 4.5
+	ring.default_color = faction_color.lightened(0.45)
+	ring.material = _add_material
+	ring.points = _make_circle_polygon(36.0, 28)
+
+	add_child(ring)
+	ring.global_position = world_pos
+	ring.scale = Vector2(0.22, 0.22)
+	ring.modulate.a = 0.85
+
+	var tw: Tween = ring.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(ring, "scale", Vector2(1.45, 1.45), 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(ring, "modulate:a", 0.0, 0.24)
+	tw.chain().tween_callback(ring.queue_free)
 
 
 func _spawn_explosion_anim(world_pos: Vector2) -> void:
@@ -250,53 +392,90 @@ func _spawn_explosion_anim(world_pos: Vector2) -> void:
 
 
 func _spawn_debris_particles(world_pos: Vector2, faction_color: Color) -> void:
-	var debris := CPUParticles2D.new()
-	debris.name = "ExplosionDebris"
-	debris.z_index = 7
-	debris.one_shot = true
-	debris.explosiveness = 0.95
-	debris.amount = explosion_debris_count
-	debris.lifetime = 0.55
-	debris.spread = 180.0
-	debris.initial_velocity_min = 95.0
-	debris.initial_velocity_max = 260.0
-	debris.gravity = Vector2.ZERO
-	debris.damping_min = 280.0
-	debris.damping_max = 380.0
-	debris.angular_velocity_min = -360.0
-	debris.angular_velocity_max = 360.0
-	debris.scale_amount_min = 3.5
-	debris.scale_amount_max = 6.5
 	var end_color := faction_color.darkened(0.35)
 	end_color.a = 0.0
-	debris.color_ramp = _make_fade_gradient(faction_color.lightened(0.15), end_color)
-	debris.finished.connect(debris.queue_free)
-	add_child(debris)
+	var debris := _create_burst_particles(
+		"ExplosionDebris",
+		7,
+		explosion_debris_count,
+		0.55,
+		0.95,
+		Vector2.RIGHT,
+		180.0,
+		95.0,
+		260.0,
+		280.0,
+		380.0,
+		3.5,
+		6.5,
+		faction_color.lightened(0.15),
+		end_color
+	)
+	debris.angular_velocity_min = -360.0
+	debris.angular_velocity_max = 360.0
 	debris.global_position = world_pos
 	debris.emitting = true
 
 
 func _spawn_smoke_particles(world_pos: Vector2) -> void:
-	var smoke := CPUParticles2D.new()
-	smoke.name = "ExplosionSmoke"
-	smoke.z_index = 6
-	smoke.one_shot = true
-	smoke.explosiveness = 0.85
-	smoke.amount = explosion_smoke_count
-	smoke.lifetime = 0.68
-	smoke.spread = 180.0
-	smoke.initial_velocity_min = 28.0
-	smoke.initial_velocity_max = 92.0
-	smoke.gravity = Vector2.ZERO
-	smoke.damping_min = 120.0
-	smoke.damping_max = 170.0
-	smoke.scale_amount_min = 6.0
-	smoke.scale_amount_max = 12.0
-	smoke.color_ramp = _make_fade_gradient(Color("#3B424D", 0.8), Color("#3B424D", 0.0))
-	smoke.finished.connect(smoke.queue_free)
-	add_child(smoke)
+	var smoke := _create_burst_particles(
+		"ExplosionSmoke",
+		6,
+		explosion_smoke_count,
+		0.68,
+		0.85,
+		Vector2.RIGHT,
+		180.0,
+		28.0,
+		92.0,
+		120.0,
+		170.0,
+		6.0,
+		12.0,
+		Color("#3B424D", 0.8),
+		Color("#3B424D", 0.0)
+	)
 	smoke.global_position = world_pos
 	smoke.emitting = true
+
+
+func _create_burst_particles(
+	p_name: String,
+	p_z_index: int,
+	p_amount: int,
+	p_lifetime: float,
+	p_explosiveness: float,
+	p_direction: Vector2,
+	p_spread: float,
+	p_vel_min: float,
+	p_vel_max: float,
+	p_damp_min: float,
+	p_damp_max: float,
+	p_scale_min: float,
+	p_scale_max: float,
+	p_col_start: Color,
+	p_col_end: Color
+) -> CPUParticles2D:
+	var particles := CPUParticles2D.new()
+	particles.name = p_name
+	particles.z_index = p_z_index
+	particles.one_shot = true
+	particles.explosiveness = p_explosiveness
+	particles.amount = p_amount
+	particles.lifetime = p_lifetime
+	particles.direction = p_direction
+	particles.spread = p_spread
+	particles.initial_velocity_min = p_vel_min
+	particles.initial_velocity_max = p_vel_max
+	particles.gravity = Vector2.ZERO
+	particles.damping_min = p_damp_min
+	particles.damping_max = p_damp_max
+	particles.scale_amount_min = p_scale_min
+	particles.scale_amount_max = p_scale_max
+	particles.color_ramp = _make_fade_gradient(p_col_start, p_col_end)
+	particles.finished.connect(particles.queue_free)
+	add_child(particles)
+	return particles
 
 
 func _make_fade_gradient(start_col: Color, end_col: Color) -> Gradient:
@@ -315,16 +494,36 @@ func _make_circle_polygon(radius: float, segments: int) -> PackedVector2Array:
 
 
 func get_scorch_count() -> int:
-	var valid: Array[Node2D] = []
-	for s: Node2D in _scorch_nodes:
-		if is_instance_valid(s) and not s.is_queued_for_deletion():
-			valid.append(s)
-	_scorch_nodes = valid
+	_prune_and_cap(_scorch_nodes, max_scorch_marks)
 	return _scorch_nodes.size()
+
+
+func get_track_count() -> int:
+	_prune_and_cap(_track_nodes, max_track_marks)
+	return _track_nodes.size()
+
+
+func _prune_and_cap(list: Array, cap: int) -> void:
+	var kept: Array = []
+	for item: Variant in list:
+		if is_instance_valid(item):
+			var node: Node2D = item as Node2D
+			if not node.is_queued_for_deletion():
+				kept.append(node)
+	while kept.size() > cap:
+		var oldest_var: Variant = kept.pop_front()
+		if is_instance_valid(oldest_var):
+			var oldest: Node2D = oldest_var as Node2D
+			if oldest.get_parent() == self:
+				remove_child(oldest)
+			oldest.queue_free()
+	list.clear()
+	list.append_array(kept)
 
 
 func clear_all() -> void:
 	_scorch_nodes.clear()
+	_track_nodes.clear()
 	for child: Node in get_children():
 		remove_child(child)
 		child.queue_free()

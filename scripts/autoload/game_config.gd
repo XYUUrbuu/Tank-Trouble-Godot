@@ -24,7 +24,7 @@ const MAX_MAZE_ROWS: int = 8
 const HUD_TOP_BAR_HEIGHT: float = 68.0
 
 # Visual palette
-const COLOR_BACKGROUND: Color = Color("#EAECEF")
+const COLOR_BACKGROUND: Color = Color("#232A35")
 const COLOR_FLOOR: Color = Color("#F7F8FA")
 const COLOR_GRID_LINE: Color = Color("#E1E4E8")
 const COLOR_WALL: Color = Color("#3A414C")
@@ -53,6 +53,10 @@ const SFX_BASE_PATHS: Dictionary = {
 	&"round_win": "res://assets/audio/sfx_round_win",
 	&"draw": "res://assets/audio/sfx_draw",
 	&"pickup": "res://assets/audio/sfx_pickup",
+	&"ui_hover": "res://assets/audio/sfx_ui_hover",
+	&"ui_click": "res://assets/audio/sfx_ui_click",
+	&"countdown_tick": "res://assets/audio/sfx_countdown_tick",
+	&"bullet_expire": "res://assets/audio/sfx_bullet_expire",
 }
 
 # Faction slot definitions (1 Player + 3 AI Bots)
