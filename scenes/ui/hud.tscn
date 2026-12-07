@@ -1,0 +1,158 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/hud.gd" id="1_hud_script"]
+
+[node name="HUD" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("1_hud_script")
+
+[node name="TopBar" type="PanelContainer" parent="."]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 68.0
+grow_horizontal = 2
+mouse_filter = 2
+
+[node name="Margin" type="MarginContainer" parent="TopBar"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 6
+
+[node name="BarHBox" type="HBoxContainer" parent="TopBar/Margin"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 16
+alignment = 1
+
+[node name="LeftCards" type="HBoxContainer" parent="TopBar/Margin/BarHBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_constants/separation = 10
+
+[node name="CenterInfo" type="VBoxContainer" parent="TopBar/Margin/BarHBox"]
+custom_minimum_size = Vector2(210, 0)
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+alignment = 1
+
+[node name="RoundLabel" type="Label" parent="TopBar/Margin/BarHBox/CenterInfo"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.941176, 0.956863, 0.976471, 1)
+theme_override_font_sizes/font_size = 14
+text = "第 1 回合  ·  先得 5 分胜"
+horizontal_alignment = 1
+
+[node name="AmmoLabel" type="Label" parent="TopBar/Margin/BarHBox/CenterInfo"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.556863, 0.772549, 0.992157, 1)
+theme_override_font_sizes/font_size = 13
+text = "弹匣: 5 / 5"
+horizontal_alignment = 1
+
+[node name="RightCards" type="HBoxContainer" parent="TopBar/Margin/BarHBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_constants/separation = 10
+alignment = 2
+
+[node name="CountdownBanner" type="PanelContainer" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -165.0
+offset_top = 78.0
+offset_right = 165.0
+offset_bottom = 116.0
+grow_horizontal = 2
+mouse_filter = 2
+
+[node name="CountdownMargin" type="MarginContainer" parent="CountdownBanner"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 6
+
+[node name="CountdownLabel" type="Label" parent="CountdownBanner/CountdownMargin"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.819608, 0.4, 1)
+theme_override_font_sizes/font_size = 16
+text = "决胜倒计时 2.5s — 小心流弹！"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="RoundResultBanner" type="PanelContainer" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -240.0
+offset_top = -54.0
+offset_right = 240.0
+offset_bottom = 54.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="ResultMargin" type="MarginContainer" parent="RoundResultBanner"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 16
+
+[node name="ResultVBox" type="VBoxContainer" parent="RoundResultBanner/ResultMargin"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+alignment = 1
+
+[node name="ResultTitleLabel" type="Label" parent="RoundResultBanner/ResultMargin/ResultVBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 26
+text = "玩家 获胜！+1 分"
+horizontal_alignment = 1
+
+[node name="ResultSubtitleLabel" type="Label" parent="RoundResultBanner/ResultMargin/ResultVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.721569, 0.760784, 0.819608, 1)
+theme_override_font_sizes/font_size = 14
+text = "即将进入下一回合..."
+horizontal_alignment = 1
+
+[node name="BottomHintLabel" type="Label" parent="."]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -28.0
+offset_bottom = -6.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.28, 0.33, 0.4, 0.9)
+theme_override_font_sizes/font_size = 12
+text = "WASD / 方向键: 移动转向  ·  Space / J / Enter: 开火  ·  Esc / P: 暂停  ·  R: 换图"
+horizontal_alignment = 1
+vertical_alignment = 1

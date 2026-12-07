@@ -1,8 +1,25 @@
 extends Node
-## M3 entry scene controller: builds procedural maze and spawns 1 Player + 3 personality AI bots.
+## Main match orchestrator: TITLE -> PLAYING -> ROUND_OVER (2.5s window) -> MATCH_OVER.
+
+enum GameState { TITLE, PLAYING, ROUND_OVER, MATCH_OVER }
+
+signal state_changed(new_state: GameState)
+signal scores_changed(scores: Dictionary)
+signal round_started(round_num: int)
+signal round_countdown_started(duration: float)
+signal round_finished(winner_id: int, is_draw: bool, winner_name: String, winner_color: Color)
+signal match_finished(winner_id: int, winner_name: String, winner_color: Color, scores: Dictionary)
+signal player_ammo_changed(remaining: int, maximum: int)
+signal pause_changed(is_paused: bool)
 
 @export var tank_scene: PackedScene = preload("res://scenes/tank/tank.tscn")
-@export var respawn_delay: float = 1.8
+@export var target_score: int = 5
+@export var round_end_delay: float = 2.5
+@export var next_round_banner_delay: float = 1.6
+
+var current_state: GameState = GameState.TITLE
+var round_number: int = 0
+var scores: Dictionary = {0: 0, 1: 0, 2: 0, 3: 0}
 
 var _player_tank: Tank = null
 
@@ -10,34 +27,141 @@ var _player_tank: Tank = null
 @onready var tanks_container: Node2D = $Arena/TanksContainer
 @onready var bullets_container: Node2D = $Arena/BulletsContainer
 @onready var camera: Camera2D = $Arena/Camera2D
-@onready var respawn_timer: Timer = $RespawnTimer
-@onready var status_label: Label = $CanvasLayer/StatusLabel
-@onready var center_notice_label: Label = $CanvasLayer/CenterNoticeLabel
+@onready var round_delay_timer: Timer = $RoundDelayTimer
+@onready var next_round_timer: Timer = $NextRoundTimer
+@onready var hud: HUD = $CanvasLayer/HUD
+@onready var menu_overlay: MenuOverlay = $CanvasLayer/MenuOverlay
 
 
 func _ready() -> void:
-	respawn_timer.one_shot = true
-	respawn_timer.timeout.connect(_on_respawn_timer_timeout)
-	restart_test_arena()
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	round_delay_timer.one_shot = true
+	round_delay_timer.process_mode = Node.PROCESS_MODE_PAUSABLE
+	round_delay_timer.timeout.connect(_on_round_delay_timeout)
+
+	next_round_timer.one_shot = true
+	next_round_timer.process_mode = Node.PROCESS_MODE_PAUSABLE
+	next_round_timer.timeout.connect(_on_next_round_timeout)
+
+	_connect_menu_signals()
+	return_to_title()
+
+
+func _process(_delta: float) -> void:
+	if current_state == GameState.PLAYING and not round_delay_timer.is_stopped() and not get_tree().paused:
+		hud.show_countdown(round_delay_timer.time_left)
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("restart"):
-		restart_test_arena()
-		get_viewport().set_input_as_handled()
+	if event.is_action_pressed("pause"):
+		if current_state == GameState.PLAYING or current_state == GameState.ROUND_OVER:
+			toggle_pause()
+			get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("restart"):
+		if (current_state == GameState.PLAYING or current_state == GameState.ROUND_OVER) and not get_tree().paused:
+			skip_current_round()
+			get_viewport().set_input_as_handled()
 
 
-## Generates a fresh random maze, fits camera, and spawns 1P + 3 AI tanks at safe cells.
-func restart_test_arena() -> void:
-	respawn_timer.stop()
+func _connect_menu_signals() -> void:
+	menu_overlay.start_match_requested.connect(start_new_match)
+	menu_overlay.resume_requested.connect(func() -> void:
+		if get_tree().paused:
+			toggle_pause()
+	)
+	menu_overlay.skip_round_requested.connect(skip_current_round)
+	menu_overlay.restart_match_requested.connect(func() -> void: start_new_match(target_score))
+	menu_overlay.return_to_title_requested.connect(return_to_title)
+
+
+## Returns to the title screen with a clean decorative preview maze behind the menu.
+func return_to_title() -> void:
+	get_tree().paused = false
+	round_delay_timer.stop()
+	next_round_timer.stop()
+	hud.hide_countdown()
+	hud.hide_round_result()
+	hud.set_visible_for_match(false)
+	_spawn_preview_arena()
+	_set_state(GameState.TITLE)
+	menu_overlay.show_title(target_score)
+	pause_changed.emit(false)
+
+
+## Starts a fresh match to target_score wins.
+func start_new_match(p_target_score: int = -1) -> void:
+	if p_target_score > 0:
+		target_score = clampi(p_target_score, 1, 15)
+	get_tree().paused = false
+	round_delay_timer.stop()
+	next_round_timer.stop()
+	scores = {0: 0, 1: 0, 2: 0, 3: 0}
+	round_number = 0
+	menu_overlay.hide_all()
+	hud.set_visible_for_match(true)
+	hud.update_scores(scores, target_score)
+	scores_changed.emit(scores)
+	pause_changed.emit(false)
+	start_next_round()
+
+
+## Skips the active round without changing scores (regenerates maze and respawns).
+func skip_current_round() -> void:
+	get_tree().paused = false
+	menu_overlay.hide_all()
+	pause_changed.emit(false)
+	round_number = maxi(0, round_number - 1)
+	start_next_round()
+
+
+## Generates a fresh random maze and starts the next round.
+func start_next_round() -> void:
+	get_tree().paused = false
+	round_delay_timer.stop()
+	next_round_timer.stop()
+	round_number += 1
+
 	_clear_children(tanks_container)
 	_clear_children(bullets_container)
 	_player_tank = null
-	center_notice_label.visible = false
+
+	hud.hide_countdown()
+	hud.hide_round_result()
+	hud.reset_all_alive()
+	hud.set_round_number(round_number, target_score)
+	hud.update_scores(scores, target_score)
 
 	maze_generator.generate()
 	maze_generator.fit_camera(camera, Vector2(1280.0, 720.0), GameConfig.HUD_TOP_BAR_HEIGHT)
+	_spawn_combatants(true)
 
+	_set_state(GameState.PLAYING)
+	round_started.emit(round_number)
+
+
+## Toggles pause state during active gameplay or round-over transition.
+func toggle_pause() -> void:
+	if current_state != GameState.PLAYING and current_state != GameState.ROUND_OVER:
+		return
+	var new_paused: bool = not get_tree().paused
+	get_tree().paused = new_paused
+	if new_paused:
+		menu_overlay.show_pause()
+	else:
+		menu_overlay.hide_all()
+	pause_changed.emit(new_paused)
+
+
+func _spawn_preview_arena() -> void:
+	_clear_children(tanks_container)
+	_clear_children(bullets_container)
+	_player_tank = null
+	maze_generator.generate()
+	maze_generator.fit_camera(camera, Vector2(1280.0, 720.0), GameConfig.HUD_TOP_BAR_HEIGHT)
+	_spawn_combatants(false)
+
+
+func _spawn_combatants(with_controllers: bool) -> void:
 	if tank_scene == null:
 		push_error("Main: tank_scene is not assigned.")
 		return
@@ -57,21 +181,22 @@ func restart_test_arena() -> void:
 		tank.bullets_container = bullets_container
 		tanks_container.add_child(tank)
 		tank.set_faction_visual(slot["color"], str(slot["texture"]))
-		tank.tank_destroyed.connect(_on_any_tank_destroyed)
 
-		if bool(slot["is_player"]):
-			var player_ctrl := PlayerController.new()
-			player_ctrl.name = "PlayerController"
-			tank.set_controller(player_ctrl)
-			tank.active_bullets_changed.connect(_on_player_bullets_changed)
-			_player_tank = tank
-			_update_status_label(0, tank.max_active_bullets)
-		else:
-			var bot_ctrl := BotController.new()
-			bot_ctrl.name = "BotController_%s" % str(slot["personality"])
-			bot_ctrl.apply_personality(slot["personality"])
-			tank.set_controller(bot_ctrl)
-			bot_ctrl.setup(tank, maze_generator, tanks_container, bullets_container)
+		if with_controllers:
+			tank.tank_destroyed.connect(_on_any_tank_destroyed)
+			if bool(slot["is_player"]):
+				var player_ctrl := PlayerController.new()
+				player_ctrl.name = "PlayerController"
+				tank.set_controller(player_ctrl)
+				tank.active_bullets_changed.connect(_on_player_bullets_changed)
+				_player_tank = tank
+				_on_player_bullets_changed(0, tank.max_active_bullets)
+			else:
+				var bot_ctrl := BotController.new()
+				bot_ctrl.name = "BotController_%s" % str(slot["personality"])
+				bot_ctrl.apply_personality(slot["personality"])
+				tank.set_controller(bot_ctrl)
+				bot_ctrl.setup(tank, maze_generator, tanks_container, bullets_container)
 
 
 func _clear_children(container: Node) -> void:
@@ -80,32 +205,88 @@ func _clear_children(container: Node) -> void:
 		child.queue_free()
 
 
-func _update_status_label(active_bullets: int, maximum_bullets: int) -> void:
-	var remaining: int = maxi(0, maximum_bullets - active_bullets)
-	status_label.text = "M3 1P vs 3 AI 测试 | WASD/方向键: 移动  Space/J/Enter: 开火  R: 新回合  [弹匣: %d/%d]" % [
-		remaining,
-		maximum_bullets,
-	]
-
-
-func _on_player_bullets_changed(current: int, maximum: int) -> void:
-	_update_status_label(current, maximum)
-
-
-func _on_any_tank_destroyed(destroyed_tank: Tank) -> void:
-	var alive_tanks: Array[Tank] = []
+func _get_surviving_tanks(excluding: Tank = null) -> Array[Tank]:
+	var alive: Array[Tank] = []
 	for child: Node in tanks_container.get_children():
 		if child is Tank:
 			var t: Tank = child as Tank
-			if is_instance_valid(t) and t != destroyed_tank and t.is_alive:
-				alive_tanks.append(t)
-
-	if alive_tanks.size() <= 1 and respawn_timer.is_stopped():
-		var msg: String = "回合结束！平局（同归于尽）" if alive_tanks.is_empty() else "回合结束！%s 存活获胜" % alive_tanks[0].display_name
-		center_notice_label.text = "%s — 按 R 立即下一局" % msg
-		center_notice_label.visible = true
-		respawn_timer.start(respawn_delay)
+			if is_instance_valid(t) and t != excluding and t.is_alive and not t.is_queued_for_deletion():
+				alive.append(t)
+	return alive
 
 
-func _on_respawn_timer_timeout() -> void:
-	restart_test_arena()
+func _on_player_bullets_changed(current: int, maximum: int) -> void:
+	var remaining: int = maxi(0, maximum - current)
+	hud.update_player_ammo(remaining, maximum)
+	player_ammo_changed.emit(remaining, maximum)
+
+
+func _on_any_tank_destroyed(destroyed_tank: Tank) -> void:
+	if current_state != GameState.PLAYING:
+		return
+
+	hud.set_tank_alive(destroyed_tank.tank_id, false)
+	var alive: Array[Tank] = _get_surviving_tanks(destroyed_tank)
+	if alive.size() == 1:
+		if round_delay_timer.is_stopped():
+			round_delay_timer.start(round_end_delay)
+			hud.show_countdown(round_end_delay)
+			round_countdown_started.emit(round_end_delay)
+	elif alive.is_empty():
+		round_delay_timer.stop()
+		hud.hide_countdown()
+		_settle_round(null)
+
+
+func _on_round_delay_timeout() -> void:
+	if current_state != GameState.PLAYING:
+		return
+	hud.hide_countdown()
+	var alive: Array[Tank] = _get_surviving_tanks()
+	if alive.size() == 1:
+		_settle_round(alive[0])
+	elif alive.is_empty():
+		_settle_round(null)
+
+
+func _settle_round(winner_tank: Tank) -> void:
+	if current_state != GameState.PLAYING:
+		return
+
+	round_delay_timer.stop()
+	hud.hide_countdown()
+
+	if winner_tank != null:
+		var winner_id: int = winner_tank.tank_id
+		var slot: Dictionary = GameConfig.TANK_SLOTS[winner_id]
+		var winner_name: String = str(slot["name"])
+		var winner_color: Color = slot["color"]
+		scores[winner_id] = int(scores.get(winner_id, 0)) + 1
+		hud.update_scores(scores, target_score)
+		scores_changed.emit(scores)
+		round_finished.emit(winner_id, false, winner_name, winner_color)
+
+		if int(scores[winner_id]) >= target_score:
+			_set_state(GameState.MATCH_OVER)
+			match_finished.emit(winner_id, winner_name, winner_color, scores)
+			menu_overlay.show_victory(winner_name, winner_color, scores, target_score)
+			return
+
+		_set_state(GameState.ROUND_OVER)
+		hud.show_round_result(winner_name, winner_color, false)
+		next_round_timer.start(next_round_banner_delay)
+	else:
+		round_finished.emit(-1, true, "", Color.WHITE)
+		_set_state(GameState.ROUND_OVER)
+		hud.show_round_result("", GameConfig.COLOR_YELLOW, true)
+		next_round_timer.start(next_round_banner_delay)
+
+
+func _on_next_round_timeout() -> void:
+	if current_state == GameState.ROUND_OVER:
+		start_next_round()
+
+
+func _set_state(new_state: GameState) -> void:
+	current_state = new_state
+	state_changed.emit(new_state)

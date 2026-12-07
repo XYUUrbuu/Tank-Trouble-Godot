@@ -1,0 +1,192 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/menu_overlay.gd" id="1_menu_script"]
+
+[node name="MenuOverlay" type="Control"]
+process_mode = 3
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_menu_script")
+
+[node name="Backdrop" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.08, 0.1, 0.14, 0.62)
+
+[node name="Center" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="TitlePanel" type="PanelContainer" parent="Center"]
+custom_minimum_size = Vector2(540, 0)
+layout_mode = 2
+
+[node name="Margin" type="MarginContainer" parent="Center/TitlePanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 28
+theme_override_constants/margin_top = 26
+theme_override_constants/margin_right = 28
+theme_override_constants/margin_bottom = 26
+
+[node name="VBox" type="VBoxContainer" parent="Center/TitlePanel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="TitleLabel" type="Label" parent="Center/TitlePanel/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.960784, 0.972549, 0.992157, 1)
+theme_override_font_sizes/font_size = 30
+text = "坦克动荡 · TANK TROUBLE"
+horizontal_alignment = 1
+
+[node name="SubtitleLabel" type="Label" parent="Center/TitlePanel/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.627451, 0.682353, 0.764706, 1)
+theme_override_font_sizes/font_size = 15
+text = "1P 蓝方 vs 3 AI 迷宫大乱斗（物理反弹 · 2.5 秒同归于尽判定窗）"
+horizontal_alignment = 1
+
+[node name="FactionsRow" type="HBoxContainer" parent="Center/TitlePanel/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="ScoreRow" type="HBoxContainer" parent="Center/TitlePanel/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="MinusButton" type="Button" parent="Center/TitlePanel/Margin/VBox/ScoreRow"]
+custom_minimum_size = Vector2(44, 36)
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "-"
+
+[node name="TargetScoreLabel" type="Label" parent="Center/TitlePanel/Margin/VBox/ScoreRow"]
+custom_minimum_size = Vector2(160, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.941176, 0.956863, 0.976471, 1)
+theme_override_font_sizes/font_size = 16
+text = "目标胜场: 5 分"
+horizontal_alignment = 1
+
+[node name="PlusButton" type="Button" parent="Center/TitlePanel/Margin/VBox/ScoreRow"]
+custom_minimum_size = Vector2(44, 36)
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "+"
+
+[node name="StartButton" type="Button" parent="Center/TitlePanel/Margin/VBox"]
+custom_minimum_size = Vector2(220, 44)
+layout_mode = 2
+size_flags_horizontal = 4
+theme_override_font_sizes/font_size = 18
+text = "开始游戏"
+
+[node name="ControlsHint" type="Label" parent="Center/TitlePanel/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.545098, 0.603922, 0.686275, 1)
+theme_override_font_sizes/font_size = 12
+text = "WASD / 方向键: 移动转向  ·  Space / J / Enter: 开火  ·  Esc / P: 暂停  ·  R: 换图"
+horizontal_alignment = 1
+
+[node name="PausePanel" type="PanelContainer" parent="Center"]
+visible = false
+custom_minimum_size = Vector2(360, 0)
+layout_mode = 2
+
+[node name="Margin" type="MarginContainer" parent="Center/PausePanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 26
+theme_override_constants/margin_top = 24
+theme_override_constants/margin_right = 26
+theme_override_constants/margin_bottom = 24
+
+[node name="VBox" type="VBoxContainer" parent="Center/PausePanel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="PauseTitle" type="Label" parent="Center/PausePanel/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.960784, 0.972549, 0.992157, 1)
+theme_override_font_sizes/font_size = 24
+text = "游戏暂停"
+horizontal_alignment = 1
+
+[node name="ResumeButton" type="Button" parent="Center/PausePanel/Margin/VBox"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "继续游戏"
+
+[node name="SkipRoundButton" type="Button" parent="Center/PausePanel/Margin/VBox"]
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "跳过本回合（换新迷宫）"
+
+[node name="RestartMatchButton" type="Button" parent="Center/PausePanel/Margin/VBox"]
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "重新开始比赛"
+
+[node name="ReturnTitleButton" type="Button" parent="Center/PausePanel/Margin/VBox"]
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "返回主菜单"
+
+[node name="VictoryPanel" type="PanelContainer" parent="Center"]
+visible = false
+custom_minimum_size = Vector2(460, 0)
+layout_mode = 2
+
+[node name="Margin" type="MarginContainer" parent="Center/VictoryPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 26
+theme_override_constants/margin_top = 24
+theme_override_constants/margin_right = 26
+theme_override_constants/margin_bottom = 24
+
+[node name="VBox" type="VBoxContainer" parent="Center/VictoryPanel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="VictoryTitleLabel" type="Label" parent="Center/VictoryPanel/Margin/VBox"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+text = "玩家 赢得整场比赛！"
+horizontal_alignment = 1
+
+[node name="StandingsBox" type="VBoxContainer" parent="Center/VictoryPanel/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ButtonsRow" type="HBoxContainer" parent="Center/VictoryPanel/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="PlayAgainButton" type="Button" parent="Center/VictoryPanel/Margin/VBox/ButtonsRow"]
+custom_minimum_size = Vector2(150, 42)
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "再来一局"
+
+[node name="VictoryTitleButton" type="Button" parent="Center/VictoryPanel/Margin/VBox/ButtonsRow"]
+custom_minimum_size = Vector2(150, 42)
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "返回主菜单"
