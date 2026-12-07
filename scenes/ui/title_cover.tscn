@@ -1,0 +1,279 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/title_cover.gd" id="1_cover_script"]
+[ext_resource type="Shader" path="res://assets/shaders/title_tech_bg.gdshader" id="2_tech_shader"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_title_tech"]
+shader = ExtResource("2_tech_shader")
+shader_parameter/resolution = Vector2(1280, 720)
+shader_parameter/mouse_uv = Vector2(0.5, 0.5)
+shader_parameter/accent_color = Vector3(0.22, 0.72, 0.98)
+shader_parameter/secondary_color = Vector3(0.11, 0.36, 0.62)
+shader_parameter/click_uv = Vector2(0.5, 0.5)
+shader_parameter/click_time = 10.0
+shader_parameter/click_active = 0.0
+
+[node name="TitleCover" type="Control"]
+process_mode = 3
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_cover_script")
+
+[node name="ShaderBg" type="ColorRect" parent="."]
+material = SubResource("ShaderMaterial_title_tech")
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="BgVectorCanvas" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="CornerHud" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="TopLeftTag" type="Label" parent="CornerHud"]
+layout_mode = 0
+offset_left = 28.0
+offset_top = 22.0
+offset_right = 460.0
+offset_bottom = 44.0
+theme_override_colors/font_color = Color(0.494118, 0.839216, 1, 0.82)
+theme_override_font_sizes/font_size = 13
+text = "SYS // TACTICAL ARMOR SIM v4.7"
+
+[node name="TopRightTag" type="Label" parent="CornerHud"]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -380.0
+offset_top = 22.0
+offset_right = -28.0
+offset_bottom = 44.0
+grow_horizontal = 0
+theme_override_colors/font_color = Color(0.556863, 0.607843, 0.690196, 0.85)
+theme_override_font_sizes/font_size = 13
+text = "RICOCHET ENGINE · READY"
+horizontal_alignment = 2
+
+[node name="BottomLeftTag" type="Label" parent="CornerHud"]
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 28.0
+offset_top = -38.0
+offset_right = 460.0
+offset_bottom = -16.0
+grow_vertical = 0
+theme_override_colors/font_color = Color(0.419608, 0.470588, 0.556863, 0.85)
+theme_override_font_sizes/font_size = 12
+text = "A* GRID PATHING · 2.5S MUTUAL-KILL WINDOW"
+
+[node name="BottomRightTag" type="Label" parent="CornerHud"]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -320.0
+offset_top = -38.0
+offset_right = -28.0
+offset_bottom = -16.0
+grow_horizontal = 0
+grow_vertical = 0
+theme_override_colors/font_color = Color(0.419608, 0.470588, 0.556863, 0.85)
+theme_override_font_sizes/font_size = 12
+text = "1P VS 3 AI · LOCAL ARENA"
+horizontal_alignment = 2
+
+[node name="HeroParallaxRoot" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="HeroCenter" type="CenterContainer" parent="HeroParallaxRoot"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="MainColumn" type="VBoxContainer" parent="HeroParallaxRoot/HeroCenter"]
+custom_minimum_size = Vector2(920, 0)
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 18
+alignment = 1
+
+[node name="BrandBox" type="VBoxContainer" parent="HeroParallaxRoot/HeroCenter/MainColumn"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+alignment = 1
+
+[node name="SystemEyebrow" type="Label" parent="HeroParallaxRoot/HeroCenter/MainColumn/BrandBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.219608, 0.741176, 0.972549, 0.92)
+theme_override_font_sizes/font_size = 13
+text = "TACTICAL LABYRINTH COMBAT  //  战术迷宫装甲对抗"
+horizontal_alignment = 1
+
+[node name="HeroTitle" type="Label" parent="HeroParallaxRoot/HeroCenter/MainColumn/BrandBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.972549, 0.980392, 0.988235, 1)
+theme_override_colors/font_shadow_color = Color(0.0235294, 0.0745098, 0.14902, 0.85)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 4
+theme_override_font_sizes/font_size = 54
+text = "坦  克  动  荡"
+horizontal_alignment = 1
+
+[node name="HeroSubtitle" type="Label" parent="HeroParallaxRoot/HeroCenter/MainColumn/BrandBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.580392, 0.639216, 0.721569, 1)
+theme_override_font_sizes/font_size = 17
+text = "T A N K   T R O U B L E"
+horizontal_alignment = 1
+
+[node name="DividerTrack" type="Control" parent="HeroParallaxRoot/HeroCenter/MainColumn/BrandBox"]
+custom_minimum_size = Vector2(560, 14)
+layout_mode = 2
+size_flags_horizontal = 4
+mouse_filter = 2
+
+[node name="TaglineLabel" type="Label" parent="HeroParallaxRoot/HeroCenter/MainColumn/BrandBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.690196, 0.752941, 0.839216, 1)
+theme_override_font_sizes/font_size = 14
+text = "1P 蓝方 vs 3 AI 迷宫乱斗  ·  物理跳弹  ·  2.5 秒同归于尽判定窗"
+horizontal_alignment = 1
+
+[node name="FactionsRow" type="HBoxContainer" parent="HeroParallaxRoot/HeroCenter/MainColumn"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 14
+alignment = 1
+
+[node name="ConsolePanel" type="PanelContainer" parent="HeroParallaxRoot/HeroCenter/MainColumn"]
+custom_minimum_size = Vector2(760, 0)
+layout_mode = 2
+size_flags_horizontal = 4
+
+[node name="Margin" type="MarginContainer" parent="HeroParallaxRoot/HeroCenter/MainColumn/ConsolePanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 22
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_right = 22
+theme_override_constants/margin_bottom = 16
+
+[node name="VBox" type="VBoxContainer" parent="HeroParallaxRoot/HeroCenter/MainColumn/ConsolePanel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="ScoreRow" type="HBoxContainer" parent="HeroParallaxRoot/HeroCenter/MainColumn/ConsolePanel/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="ScoreTitle" type="Label" parent="HeroParallaxRoot/HeroCenter/MainColumn/ConsolePanel/Margin/VBox/ScoreRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.796078, 0.835294, 0.882353, 1)
+theme_override_font_sizes/font_size = 15
+text = "目标胜场："
+
+[node name="PresetsBox" type="HBoxContainer" parent="HeroParallaxRoot/HeroCenter/MainColumn/ConsolePanel/Margin/VBox/ScoreRow"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="VSep" type="VSeparator" parent="HeroParallaxRoot/HeroCenter/MainColumn/ConsolePanel/Margin/VBox/ScoreRow"]
+custom_minimum_size = Vector2(12, 0)
+layout_mode = 2
+
+[node name="MinusButton" type="Button" parent="HeroParallaxRoot/HeroCenter/MainColumn/ConsolePanel/Margin/VBox/ScoreRow"]
+custom_minimum_size = Vector2(38, 34)
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "-"
+
+[node name="TargetScoreValue" type="Label" parent="HeroParallaxRoot/HeroCenter/MainColumn/ConsolePanel/Margin/VBox/ScoreRow"]
+custom_minimum_size = Vector2(68, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.219608, 0.741176, 0.972549, 1)
+theme_override_font_sizes/font_size = 17
+text = "5 分"
+horizontal_alignment = 1
+
+[node name="PlusButton" type="Button" parent="HeroParallaxRoot/HeroCenter/MainColumn/ConsolePanel/Margin/VBox/ScoreRow"]
+custom_minimum_size = Vector2(38, 34)
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+text = "+"
+
+[node name="ActionRow" type="HBoxContainer" parent="HeroParallaxRoot/HeroCenter/MainColumn/ConsolePanel/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 14
+alignment = 1
+
+[node name="StartButton" type="Button" parent="HeroParallaxRoot/HeroCenter/MainColumn/ConsolePanel/Margin/VBox/ActionRow"]
+clip_contents = true
+custom_minimum_size = Vector2(270, 50)
+layout_mode = 2
+text = "开始作战  ▸"
+
+[node name="SheenBar" type="ColorRect" parent="HeroParallaxRoot/HeroCenter/MainColumn/ConsolePanel/Margin/VBox/ActionRow/StartButton"]
+layout_mode = 0
+offset_left = -64.0
+offset_top = -4.0
+offset_right = -10.0
+offset_bottom = 54.0
+mouse_filter = 2
+color = Color(1, 1, 1, 0.22)
+
+[node name="MuteButton" type="Button" parent="HeroParallaxRoot/HeroCenter/MainColumn/ConsolePanel/Margin/VBox/ActionRow"]
+custom_minimum_size = Vector2(150, 50)
+layout_mode = 2
+text = "音效: 开"
+
+[node name="ControlsRow" type="Label" parent="HeroParallaxRoot/HeroCenter/MainColumn/ConsolePanel/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.486275, 0.552941, 0.65098, 1)
+theme_override_font_sizes/font_size = 13
+text = "操作说明:   WASD / 方向键移动   ·   空格 / 回车开炮   ·   ESC 暂停与设置"
+horizontal_alignment = 1
+
+[node name="FgReticleCanvas" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2

@@ -57,6 +57,8 @@ const SFX_BASE_PATHS: Dictionary = {
 	&"ui_click": "res://assets/audio/sfx_ui_click",
 	&"countdown_tick": "res://assets/audio/sfx_countdown_tick",
 	&"bullet_expire": "res://assets/audio/sfx_bullet_expire",
+	&"radar_ping": "res://assets/audio/sfx_radar_ping",
+	&"match_start": "res://assets/audio/sfx_match_start",
 }
 
 # Faction slot definitions (1 Player + 3 AI Bots)

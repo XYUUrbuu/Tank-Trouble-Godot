@@ -84,6 +84,10 @@ func _synthesize_sfx(sfx_name: StringName) -> AudioStreamWAV:
 			return _synth_countdown_tick()
 		&"bullet_expire":
 			return _synth_bullet_expire()
+		&"radar_ping":
+			return _synth_radar_ping()
+		&"match_start":
+			return _synth_match_start()
 		_:
 			return _synth_bounce()
 
@@ -244,6 +248,27 @@ func _synth_bullet_expire() -> AudioStreamWAV:
 	return _encode_wav(samples)
 
 
+func _synth_radar_ping() -> AudioStreamWAV:
+	var duration: float = 0.13
+	var count: int = int(round(duration * float(MIX_RATE)))
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	var phase: float = 0.0
+	var dt: float = 1.0 / float(MIX_RATE)
+	for i: int in range(count):
+		var t: float = float(i) * dt
+		var freq: float = lerpf(1380.0, 1180.0, clampf(t / duration, 0.0, 1.0))
+		phase += TAU * freq * dt
+		var env: float = minf(t / 0.005, 1.0) * exp(-24.0 * t)
+		var tone: float = sin(phase) * 0.72 + sin(phase * 1.5) * 0.28
+		samples[i] = tone * env * 0.70
+	return _encode_wav(samples)
+
+
+func _synth_match_start() -> AudioStreamWAV:
+	return _synth_arpeggio([440.0, 554.37, 659.25, 880.0], 0.055, 0.115, 0.28)
+
+
 func _synth_arpeggio(notes: Array[float], note_dur: float, last_dur: float, total_dur: float) -> AudioStreamWAV:
 	var count: int = int(round(total_dur * float(MIX_RATE)))
 	var samples := PackedFloat32Array()
@@ -379,6 +404,14 @@ func play_countdown_tick(urgency: float = 0.0) -> bool:
 
 func play_bullet_expire() -> bool:
 	return play_sfx(&"bullet_expire", -11.0, 0.90, 1.12, 0.04)
+
+
+func play_radar_ping() -> bool:
+	return play_sfx(&"radar_ping", -8.0, 0.96, 1.08, 0.05)
+
+
+func play_match_start() -> bool:
+	return play_sfx(&"match_start", -3.0, 1.0, 1.0, 0.0)
 
 
 func set_muted(muted: bool) -> void:

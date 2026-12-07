@@ -1,5 +1,5 @@
 extends Node
-## Main match orchestrator: TITLE (live attract demo) -> PLAYING -> ROUND_OVER -> MATCH_OVER.
+## Main match orchestrator: TITLE (interactive TitleCover) -> PLAYING -> ROUND_OVER -> MATCH_OVER.
 
 enum GameState { TITLE, PLAYING, ROUND_OVER, MATCH_OVER }
 
@@ -34,6 +34,7 @@ var _shake_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var _hitstop_token: int = 0
 var _countdown_tick_bucket: int = -1
 
+@onready var arena: Node2D = $Arena
 @onready var maze_generator: MazeGenerator = $Arena/MazeRoot
 @onready var tanks_container: Node2D = $Arena/TanksContainer
 @onready var bullets_container: Node2D = $Arena/BulletsContainer
@@ -41,11 +42,11 @@ var _countdown_tick_bucket: int = -1
 @onready var camera: Camera2D = $Arena/Camera2D
 @onready var round_delay_timer: Timer = $RoundDelayTimer
 @onready var next_round_timer: Timer = $NextRoundTimer
-@onready var attract_reset_timer: Timer = $AttractResetTimer
 @onready var vignette_rect: ColorRect = $CanvasLayer/VignetteRect
 @onready var hud: HUD = $CanvasLayer/HUD
 @onready var transition_rect: ColorRect = $CanvasLayer/TransitionRect
 @onready var menu_overlay: MenuOverlay = $CanvasLayer/MenuOverlay
+@onready var title_cover: TitleCover = $CanvasLayer/TitleCover
 
 
 func _ready() -> void:
@@ -58,10 +59,6 @@ func _ready() -> void:
 	next_round_timer.one_shot = true
 	next_round_timer.process_mode = Node.PROCESS_MODE_PAUSABLE
 	next_round_timer.timeout.connect(_on_next_round_timeout)
-
-	attract_reset_timer.one_shot = true
-	attract_reset_timer.process_mode = Node.PROCESS_MODE_PAUSABLE
-	attract_reset_timer.timeout.connect(_on_attract_reset_timeout)
 
 	_connect_menu_signals()
 	return_to_title()
@@ -110,6 +107,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _connect_menu_signals() -> void:
+	title_cover.start_match_requested.connect(start_new_match)
 	menu_overlay.start_match_requested.connect(start_new_match)
 	menu_overlay.resume_requested.connect(func() -> void:
 		if get_tree().paused:
@@ -120,20 +118,25 @@ func _connect_menu_signals() -> void:
 	menu_overlay.return_to_title_requested.connect(return_to_title)
 
 
-## Returns to the title screen with a live AI attract-mode demo battle behind the menu.
+## Returns to the high-tech interactive title cover with the gameplay arena hidden.
 func return_to_title() -> void:
 	get_tree().paused = false
 	_reset_hitstop()
 	_set_vignette_danger(0.0)
 	round_delay_timer.stop()
 	next_round_timer.stop()
-	attract_reset_timer.stop()
+	_clear_children(tanks_container)
+	_clear_children(bullets_container)
+	fx_manager.clear_all()
+	_reset_camera_shake()
+	_player_tank = null
+	arena.visible = false
 	hud.hide_countdown()
 	hud.hide_round_result()
 	hud.set_visible_for_match(false)
+	menu_overlay.hide_all()
 	_set_state(GameState.TITLE)
-	_spawn_preview_arena()
-	menu_overlay.show_title(target_score)
+	title_cover.show_cover(target_score)
 	pause_changed.emit(false)
 
 
@@ -146,10 +149,11 @@ func start_new_match(p_target_score: int = -1) -> void:
 	_set_vignette_danger(0.0)
 	round_delay_timer.stop()
 	next_round_timer.stop()
-	attract_reset_timer.stop()
 	scores = {0: 0, 1: 0, 2: 0, 3: 0}
 	round_number = 0
+	title_cover.hide_cover()
 	menu_overlay.hide_all()
+	arena.visible = true
 	hud.set_visible_for_match(true)
 	hud.update_scores(scores, target_score)
 	scores_changed.emit(scores)
@@ -175,8 +179,8 @@ func start_next_round() -> void:
 	_countdown_tick_bucket = -1
 	round_delay_timer.stop()
 	next_round_timer.stop()
-	attract_reset_timer.stop()
 	round_number += 1
+	arena.visible = true
 
 	_clear_children(tanks_container)
 	_clear_children(bullets_container)
@@ -193,7 +197,7 @@ func start_next_round() -> void:
 	_play_round_transition()
 	maze_generator.generate()
 	maze_generator.fit_camera(camera, Vector2(1280.0, 720.0), GameConfig.HUD_TOP_BAR_HEIGHT)
-	var spawns: Array[Dictionary] = _spawn_combatants(false)
+	var spawns: Array[Dictionary] = _spawn_combatants()
 
 	var slot_colors: Array[Color] = []
 	for slot: Dictionary in GameConfig.TANK_SLOTS:
@@ -219,19 +223,7 @@ func toggle_pause() -> void:
 	pause_changed.emit(new_paused)
 
 
-func _spawn_preview_arena() -> void:
-	attract_reset_timer.stop()
-	_clear_children(tanks_container)
-	_clear_children(bullets_container)
-	fx_manager.clear_all()
-	_reset_camera_shake()
-	_player_tank = null
-	maze_generator.generate()
-	maze_generator.fit_camera(camera, Vector2(1280.0, 720.0), GameConfig.HUD_TOP_BAR_HEIGHT)
-	_spawn_combatants(true)
-
-
-func _spawn_combatants(demo_mode: bool) -> Array[Dictionary]:
+func _spawn_combatants() -> Array[Dictionary]:
 	var spawns: Array[Dictionary] = maze_generator.pick_spawn_points(GameConfig.TANK_SLOTS.size())
 	if tank_scene == null:
 		push_error("Main: tank_scene is not assigned.")
@@ -255,7 +247,7 @@ func _spawn_combatants(demo_mode: bool) -> Array[Dictionary]:
 		tank.track_stamped.connect(_on_tank_track_stamped)
 		tank.tank_destroyed.connect(_on_any_tank_destroyed)
 
-		if (not demo_mode) and bool(slot["is_player"]):
+		if bool(slot["is_player"]):
 			var player_ctrl := PlayerController.new()
 			player_ctrl.name = "PlayerController"
 			tank.set_controller(player_ctrl)
@@ -266,7 +258,7 @@ func _spawn_combatants(demo_mode: bool) -> Array[Dictionary]:
 			_on_player_bullets_changed(0, tank.max_active_bullets)
 		else:
 			var bot_ctrl := BotController.new()
-			var p_name: StringName = &"aggro" if bool(slot["is_player"]) else (slot["personality"] as StringName)
+			var p_name: StringName = slot["personality"] as StringName
 			bot_ctrl.name = "BotController_%s" % String(p_name)
 			bot_ctrl.apply_personality(p_name)
 			tank.set_controller(bot_ctrl)
@@ -346,10 +338,9 @@ func _on_tank_track_stamped(world_pos: Vector2, angle: float) -> void:
 func _on_any_tank_fired(bullet: Bullet, tank: Tank) -> void:
 	if is_instance_valid(tank) and is_instance_valid(fx_manager):
 		fx_manager.spawn_muzzle_flash(tank.muzzle.global_position, tank.rotation)
-		if current_state != GameState.TITLE and tank.tank_id == 0:
+		if tank.tank_id == 0:
 			add_camera_shake(shake_shoot_strength)
-	if current_state != GameState.TITLE:
-		SfxManager.play_shoot()
+	SfxManager.play_shoot()
 	if is_instance_valid(bullet):
 		bullet.bounced.connect(_on_bullet_bounced)
 		bullet.timed_out.connect(_on_bullet_timed_out)
@@ -358,15 +349,13 @@ func _on_any_tank_fired(bullet: Bullet, tank: Tank) -> void:
 func _on_bullet_bounced(hit_position: Vector2, normal: Vector2) -> void:
 	if is_instance_valid(fx_manager):
 		fx_manager.spawn_ricochet_spark(hit_position, normal)
-	if current_state != GameState.TITLE:
-		SfxManager.play_bounce()
+	SfxManager.play_bounce()
 
 
 func _on_bullet_timed_out(world_pos: Vector2) -> void:
 	if is_instance_valid(fx_manager):
 		fx_manager.spawn_bullet_expire_puff(world_pos)
-	if current_state != GameState.TITLE:
-		SfxManager.play_bullet_expire()
+	SfxManager.play_bullet_expire()
 
 
 func _on_any_tank_destroyed(destroyed_tank: Tank) -> void:
@@ -379,11 +368,6 @@ func _on_any_tank_destroyed(destroyed_tank: Tank) -> void:
 		)
 
 	var alive: Array[Tank] = _get_surviving_tanks(destroyed_tank)
-	if current_state == GameState.TITLE:
-		if alive.size() <= 1 and attract_reset_timer.is_stopped():
-			attract_reset_timer.start(2.0)
-		return
-
 	SfxManager.play_explode()
 	add_camera_shake(shake_explosion_strength)
 	if current_state == GameState.PLAYING:
@@ -403,11 +387,6 @@ func _on_any_tank_destroyed(destroyed_tank: Tank) -> void:
 		hud.hide_countdown()
 		_set_vignette_danger(0.0)
 		_settle_round(null)
-
-
-func _on_attract_reset_timeout() -> void:
-	if current_state == GameState.TITLE:
-		_spawn_preview_arena()
 
 
 func _on_round_delay_timeout() -> void:
