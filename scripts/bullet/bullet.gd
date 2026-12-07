@@ -18,6 +18,18 @@ signal bullet_expired(bullet: Bullet)
 @export var blink_frequency: float = 12.0
 @export var max_bounces_per_step: int = 4
 
+@export_group("Visuals")
+@export var use_sprite_art: bool = true:
+	set(value):
+		use_sprite_art = value
+		if is_node_ready():
+			_refresh_visual_mode()
+@export var sprite_texture_path: String = "res://assets/art/projectiles/bullet.png":
+	set(value):
+		sprite_texture_path = value
+		if is_node_ready():
+			_refresh_visual_mode()
+
 var owner_tank: Node2D = null
 
 var _age: float = 0.0
@@ -25,12 +37,14 @@ var _owner_exception_active: bool = false
 var _is_destroyed: bool = false
 
 @onready var visual: Polygon2D = $Visual
+@onready var sprite: Sprite2D = $Sprite
 @onready var life_timer: Timer = $LifeTimer
 
 
 func _ready() -> void:
 	add_to_group(GameConfig.GROUP_BULLETS)
 	motion_mode = MOTION_MODE_FLOATING
+	_refresh_visual_mode()
 	_apply_owner_exception()
 	life_timer.timeout.connect(_on_life_timer_timeout)
 	life_timer.wait_time = lifetime
@@ -47,6 +61,20 @@ func setup(p_direction: Vector2, p_owner: Node2D, p_speed: float = -1.0) -> void
 	velocity = dir * speed
 	rotation = dir.angle()
 	_apply_owner_exception()
+
+
+func _refresh_visual_mode() -> void:
+	if not is_node_ready():
+		return
+	var loaded_tex: Texture2D = null
+	if use_sprite_art and not sprite_texture_path.is_empty() and ResourceLoader.exists(sprite_texture_path):
+		loaded_tex = ResourceLoader.load(sprite_texture_path) as Texture2D
+
+	var show_sprite: bool = loaded_tex != null
+	if show_sprite:
+		sprite.texture = loaded_tex
+	sprite.visible = show_sprite
+	visual.visible = not show_sprite
 
 
 func _physics_process(delta: float) -> void:
@@ -103,13 +131,14 @@ func _clear_owner_exception() -> void:
 
 
 func _update_expire_blink() -> void:
-	if not is_instance_valid(visual):
-		return
+	var alpha: float = 1.0
 	if blink_before_expire > 0.0 and not life_timer.is_stopped() and life_timer.time_left <= blink_before_expire:
 		var pulse_on: bool = sin(life_timer.time_left * TAU * blink_frequency) >= 0.0
-		visual.modulate.a = 1.0 if pulse_on else 0.25
-	else:
-		visual.modulate.a = 1.0
+		alpha = 1.0 if pulse_on else 0.25
+	if is_instance_valid(visual):
+		visual.modulate.a = alpha
+	if is_instance_valid(sprite):
+		sprite.modulate.a = alpha
 
 
 func _on_life_timer_timeout() -> void:

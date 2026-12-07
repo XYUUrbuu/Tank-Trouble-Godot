@@ -1,6 +1,6 @@
 class_name Tank
 extends CharacterBody2D
-## Whitebox tank body handling movement, rotation, firing limits, and destruction.
+## Tank body handling physics movement, rotation, firing limits, sprite/whitebox visuals, and destruction.
 
 signal fired(bullet: Bullet)
 signal active_bullets_changed(current: int, maximum: int)
@@ -13,6 +13,18 @@ signal tank_destroyed(tank: Tank)
 		team_color = value
 		if is_node_ready():
 			apply_team_color(team_color)
+
+@export_group("Visuals")
+@export var use_sprite_art: bool = true:
+	set(value):
+		use_sprite_art = value
+		if is_node_ready():
+			_refresh_visual_mode()
+@export var sprite_texture_path: String = "res://assets/art/tanks/tank_blue.png":
+	set(value):
+		sprite_texture_path = value
+		if is_node_ready():
+			_refresh_visual_mode()
 
 @export_group("Movement")
 @export var forward_speed: float = 185.0
@@ -40,6 +52,7 @@ var _bullet_cast_shape: CircleShape2D = null
 @onready var body_polygon: Polygon2D = $Visuals/BodyPolygon
 @onready var turret_polygon: Polygon2D = $Visuals/TurretPolygon
 @onready var color_badge: Polygon2D = $Visuals/ColorBadge
+@onready var sprite: Sprite2D = $Visuals/Sprite
 @onready var muzzle: Marker2D = $Muzzle
 @onready var fire_cooldown_timer: Timer = $FireCooldownTimer
 @onready var controller_slot: Node = $ControllerSlot
@@ -53,6 +66,7 @@ func _ready() -> void:
 	fire_cooldown_timer.one_shot = true
 	fire_cooldown_timer.wait_time = fire_cooldown
 	apply_team_color(team_color)
+	_refresh_visual_mode()
 	active_bullets_changed.emit(active_bullet_count, max_active_bullets)
 
 
@@ -74,6 +88,33 @@ func apply_team_color(color: Color) -> void:
 	body_polygon.color = color
 	turret_polygon.color = color.darkened(0.18)
 	color_badge.color = color.lightened(0.35)
+
+
+## Sets both faction color (whitebox fallback) and PNG sprite path.
+func set_faction_visual(color: Color, texture_path: String = "") -> void:
+	team_color = color
+	if not texture_path.is_empty():
+		sprite_texture_path = texture_path
+	if is_node_ready():
+		apply_team_color(team_color)
+		_refresh_visual_mode()
+
+
+func _refresh_visual_mode() -> void:
+	if not is_node_ready():
+		return
+	var loaded_tex: Texture2D = null
+	if use_sprite_art and not sprite_texture_path.is_empty() and ResourceLoader.exists(sprite_texture_path):
+		loaded_tex = ResourceLoader.load(sprite_texture_path) as Texture2D
+
+	var show_sprite: bool = loaded_tex != null
+	if show_sprite:
+		sprite.texture = loaded_tex
+	sprite.visible = show_sprite
+
+	for child: Node in visuals.get_children():
+		if child is Polygon2D:
+			(child as Polygon2D).visible = not show_sprite
 
 
 ## Sets normalized forward/backward and turn inputs in [-1, 1].

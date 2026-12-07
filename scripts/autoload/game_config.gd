@@ -1,5 +1,5 @@
 extends Node
-## Global configuration constants, collision masks, palette colors, and tuning defaults.
+## Global configuration constants, collision masks, palette colors, asset paths, and tuning defaults.
 
 # Physics layer bitmasks (match [layer_names] in project.godot)
 const LAYER_WALLS: int = 1
@@ -14,7 +14,14 @@ const GROUP_BULLETS: StringName = &"bullets"
 
 # Arena / maze layout dimensions
 const CELL_SIZE: float = 96.0
-const WALL_THICKNESS: float = 8.0
+const WALL_THICKNESS: float = 12.0
+const DEFAULT_MAZE_COLS: int = 10
+const DEFAULT_MAZE_ROWS: int = 7
+const MIN_MAZE_COLS: int = 8
+const MAX_MAZE_COLS: int = 12
+const MIN_MAZE_ROWS: int = 6
+const MAX_MAZE_ROWS: int = 8
+const HUD_TOP_BAR_HEIGHT: float = 68.0
 
 # Visual palette
 const COLOR_BACKGROUND: Color = Color("#EAECEF")
@@ -25,6 +32,57 @@ const COLOR_BLUE: Color = Color("#2D7FF9")
 const COLOR_RED: Color = Color("#E5484D")
 const COLOR_GREEN: Color = Color("#2EB872")
 const COLOR_YELLOW: Color = Color("#F5A623")
+
+# Imported PNG asset paths (res://)
+const TEXTURE_FLOOR: String = "res://assets/art/map/floor_tile.png"
+const TEXTURE_WALL_H: String = "res://assets/art/map/wall_horizontal.png"
+const TEXTURE_WALL_V: String = "res://assets/art/map/wall_vertical.png"
+const TEXTURE_WALL_CORNER: String = "res://assets/art/map/wall_corner.png"
+const TEXTURE_BULLET: String = "res://assets/art/projectiles/bullet.png"
+
+# Faction slot definitions (1 Player + 3 AI Bots)
+const TANK_SLOTS: Array[Dictionary] = [
+	{
+		"id": 0,
+		"name": "玩家",
+		"short_name": "P1",
+		"is_player": true,
+		"personality": &"player",
+		"role_label": "人类操控",
+		"color": COLOR_BLUE,
+		"texture": "res://assets/art/tanks/tank_blue.png",
+	},
+	{
+		"id": 1,
+		"name": "红狼",
+		"short_name": "红狼",
+		"is_player": false,
+		"personality": &"aggro",
+		"role_label": "激进追击",
+		"color": COLOR_RED,
+		"texture": "res://assets/art/tanks/tank_red.png",
+	},
+	{
+		"id": 2,
+		"name": "绿蛇",
+		"short_name": "绿蛇",
+		"is_player": false,
+		"personality": &"sniper",
+		"role_label": "弹射狙击",
+		"color": COLOR_GREEN,
+		"texture": "res://assets/art/tanks/tank_green.png",
+	},
+	{
+		"id": 3,
+		"name": "黄蜂",
+		"short_name": "黄蜂",
+		"is_player": false,
+		"personality": &"evader",
+		"role_label": "谨慎游走",
+		"color": COLOR_YELLOW,
+		"texture": "res://assets/art/tanks/tank_yellow.png",
+	},
+]
 
 # Default gameplay feel constants (see docs/01_GAME_DESIGN.md)
 const TANK_RADIUS: float = 18.0
