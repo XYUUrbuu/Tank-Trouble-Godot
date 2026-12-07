@@ -39,6 +39,21 @@ const TEXTURE_WALL_H: String = "res://assets/art/map/wall_horizontal.png"
 const TEXTURE_WALL_V: String = "res://assets/art/map/wall_vertical.png"
 const TEXTURE_WALL_CORNER: String = "res://assets/art/map/wall_corner.png"
 const TEXTURE_BULLET: String = "res://assets/art/projectiles/bullet.png"
+const TEXTURE_EXPLOSION_SHEET: String = "res://assets/art/fx/explosion_sheet.png"
+const TEXTURE_MUZZLE_FLASH: String = "res://assets/art/fx/muzzle_flash.png"
+const TEXTURE_SPARK_RICOCHET: String = "res://assets/art/fx/spark_ricochet.png"
+const TEXTURE_SPARK_IMPACT: String = "res://assets/art/fx/spark_impact.png"
+const TEXTURE_SCORCH_MARK: String = "res://assets/art/fx/scorch_mark.png"
+
+# Optional external audio override base paths (checks .wav then .ogg before procedural fallback)
+const SFX_BASE_PATHS: Dictionary = {
+	&"shoot": "res://assets/audio/sfx_shoot",
+	&"bounce": "res://assets/audio/sfx_bounce",
+	&"explode": "res://assets/audio/sfx_explode",
+	&"round_win": "res://assets/audio/sfx_round_win",
+	&"draw": "res://assets/audio/sfx_draw",
+	&"pickup": "res://assets/audio/sfx_pickup",
+}
 
 # Faction slot definitions (1 Player + 3 AI Bots)
 const TANK_SLOTS: Array[Dictionary] = [

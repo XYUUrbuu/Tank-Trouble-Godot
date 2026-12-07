@@ -17,15 +17,23 @@ signal pause_changed(is_paused: bool)
 @export var round_end_delay: float = 2.5
 @export var next_round_banner_delay: float = 1.6
 
+@export_group("Camera Shake")
+@export var shake_shoot_strength: float = 1.6
+@export var shake_explosion_strength: float = 9.0
+@export var shake_decay: float = 26.0
+
 var current_state: GameState = GameState.TITLE
 var round_number: int = 0
 var scores: Dictionary = {0: 0, 1: 0, 2: 0, 3: 0}
 
 var _player_tank: Tank = null
+var _shake_strength: float = 0.0
+var _shake_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 @onready var maze_generator: MazeGenerator = $Arena/MazeRoot
 @onready var tanks_container: Node2D = $Arena/TanksContainer
 @onready var bullets_container: Node2D = $Arena/BulletsContainer
+@onready var fx_manager: FXManager = $Arena/FXContainer
 @onready var camera: Camera2D = $Arena/Camera2D
 @onready var round_delay_timer: Timer = $RoundDelayTimer
 @onready var next_round_timer: Timer = $NextRoundTimer
@@ -35,6 +43,7 @@ var _player_tank: Tank = null
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_shake_rng.randomize()
 	round_delay_timer.one_shot = true
 	round_delay_timer.process_mode = Node.PROCESS_MODE_PAUSABLE
 	round_delay_timer.timeout.connect(_on_round_delay_timeout)
@@ -47,9 +56,19 @@ func _ready() -> void:
 	return_to_title()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if current_state == GameState.PLAYING and not round_delay_timer.is_stopped() and not get_tree().paused:
 		hud.show_countdown(round_delay_timer.time_left)
+
+	if not get_tree().paused and is_instance_valid(camera):
+		if _shake_strength > 0.01:
+			camera.offset = Vector2(
+				_shake_rng.randf_range(-1.0, 1.0),
+				_shake_rng.randf_range(-1.0, 1.0)
+			) * _shake_strength
+			_shake_strength = maxf(0.0, _shake_strength - shake_decay * delta)
+		elif camera.offset != Vector2.ZERO:
+			camera.offset = Vector2.ZERO
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -123,6 +142,8 @@ func start_next_round() -> void:
 
 	_clear_children(tanks_container)
 	_clear_children(bullets_container)
+	fx_manager.clear_all()
+	_reset_camera_shake()
 	_player_tank = null
 
 	hud.hide_countdown()
@@ -155,6 +176,8 @@ func toggle_pause() -> void:
 func _spawn_preview_arena() -> void:
 	_clear_children(tanks_container)
 	_clear_children(bullets_container)
+	fx_manager.clear_all()
+	_reset_camera_shake()
 	_player_tank = null
 	maze_generator.generate()
 	maze_generator.fit_camera(camera, Vector2(1280.0, 720.0), GameConfig.HUD_TOP_BAR_HEIGHT)
@@ -183,6 +206,7 @@ func _spawn_combatants(with_controllers: bool) -> void:
 		tank.set_faction_visual(slot["color"], str(slot["texture"]))
 
 		if with_controllers:
+			tank.fired.connect(_on_any_tank_fired.bind(tank))
 			tank.tank_destroyed.connect(_on_any_tank_destroyed)
 			if bool(slot["is_player"]):
 				var player_ctrl := PlayerController.new()
@@ -221,7 +245,39 @@ func _on_player_bullets_changed(current: int, maximum: int) -> void:
 	player_ammo_changed.emit(remaining, maximum)
 
 
+func add_camera_shake(amount: float) -> void:
+	_shake_strength = minf(14.0, maxf(_shake_strength, amount))
+
+
+func _reset_camera_shake() -> void:
+	_shake_strength = 0.0
+	if is_instance_valid(camera):
+		camera.offset = Vector2.ZERO
+
+
+func _on_any_tank_fired(bullet: Bullet, tank: Tank) -> void:
+	if is_instance_valid(tank) and is_instance_valid(fx_manager):
+		fx_manager.spawn_muzzle_flash(tank.muzzle.global_position, tank.rotation)
+		if tank.tank_id == 0:
+			add_camera_shake(shake_shoot_strength)
+	SfxManager.play_shoot()
+	if is_instance_valid(bullet):
+		bullet.bounced.connect(_on_bullet_bounced)
+
+
+func _on_bullet_bounced(hit_position: Vector2, normal: Vector2) -> void:
+	if is_instance_valid(fx_manager):
+		fx_manager.spawn_ricochet_spark(hit_position, normal)
+	SfxManager.play_bounce()
+
+
 func _on_any_tank_destroyed(destroyed_tank: Tank) -> void:
+	if is_instance_valid(destroyed_tank):
+		if is_instance_valid(fx_manager):
+			fx_manager.spawn_tank_explosion(destroyed_tank.global_position, destroyed_tank.team_color)
+		SfxManager.play_explode()
+		add_camera_shake(shake_explosion_strength)
+
 	if current_state != GameState.PLAYING:
 		return
 
@@ -265,6 +321,7 @@ func _settle_round(winner_tank: Tank) -> void:
 		hud.update_scores(scores, target_score)
 		scores_changed.emit(scores)
 		round_finished.emit(winner_id, false, winner_name, winner_color)
+		SfxManager.play_round_win()
 
 		if int(scores[winner_id]) >= target_score:
 			_set_state(GameState.MATCH_OVER)
@@ -277,6 +334,7 @@ func _settle_round(winner_tank: Tank) -> void:
 		next_round_timer.start(next_round_banner_delay)
 	else:
 		round_finished.emit(-1, true, "", Color.WHITE)
+		SfxManager.play_draw()
 		_set_state(GameState.ROUND_OVER)
 		hud.show_round_result("", GameConfig.COLOR_YELLOW, true)
 		next_round_timer.start(next_round_banner_delay)

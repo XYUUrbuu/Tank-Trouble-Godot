@@ -130,6 +130,12 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 16
 text = "继续游戏"
 
+[node name="MuteButton" type="Button" parent="Center/PausePanel/Margin/VBox"]
+custom_minimum_size = Vector2(0, 38)
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+text = "音效: 开"
+
 [node name="SkipRoundButton" type="Button" parent="Center/PausePanel/Margin/VBox"]
 custom_minimum_size = Vector2(0, 38)
 layout_mode = 2

@@ -20,6 +20,7 @@ var _target_score: int = 5
 
 @onready var pause_panel: PanelContainer = $Center/PausePanel
 @onready var resume_button: Button = $Center/PausePanel/Margin/VBox/ResumeButton
+@onready var mute_button: Button = $Center/PausePanel/Margin/VBox/MuteButton
 @onready var skip_round_button: Button = $Center/PausePanel/Margin/VBox/SkipRoundButton
 @onready var restart_match_button: Button = $Center/PausePanel/Margin/VBox/RestartMatchButton
 @onready var pause_title_button: Button = $Center/PausePanel/Margin/VBox/ReturnTitleButton
@@ -37,6 +38,7 @@ func _ready() -> void:
 	_populate_faction_previews()
 	_connect_buttons()
 	_refresh_target_score_label()
+	_refresh_mute_button()
 
 
 func _apply_styles() -> void:
@@ -53,7 +55,7 @@ func _apply_styles() -> void:
 	_style_button(start_button, GameConfig.COLOR_BLUE)
 	_style_button(resume_button, GameConfig.COLOR_BLUE)
 	_style_button(play_again_button, GameConfig.COLOR_GREEN)
-	for secondary: Button in [minus_score_btn, plus_score_btn, skip_round_button, restart_match_button, pause_title_button, victory_title_button]:
+	for secondary: Button in [minus_score_btn, plus_score_btn, mute_button, skip_round_button, restart_match_button, pause_title_button, victory_title_button]:
 		_style_button(secondary, Color("#2E3746"))
 
 
@@ -145,6 +147,12 @@ func _connect_buttons() -> void:
 	)
 	start_button.pressed.connect(func() -> void: start_match_requested.emit(_target_score))
 	resume_button.pressed.connect(func() -> void: resume_requested.emit())
+	mute_button.pressed.connect(func() -> void:
+		var sfx: Node = _get_sfx()
+		if sfx != null:
+			sfx.call("toggle_mute")
+		_refresh_mute_button()
+	)
 	skip_round_button.pressed.connect(func() -> void: skip_round_requested.emit())
 	restart_match_button.pressed.connect(func() -> void: restart_match_requested.emit())
 	pause_title_button.pressed.connect(func() -> void: return_to_title_requested.emit())
@@ -154,6 +162,16 @@ func _connect_buttons() -> void:
 
 func _refresh_target_score_label() -> void:
 	target_score_label.text = "目标胜场: %d 分" % _target_score
+
+
+func _get_sfx() -> Node:
+	return get_node_or_null("/root/SfxManager")
+
+
+func _refresh_mute_button() -> void:
+	var sfx: Node = _get_sfx()
+	var muted: bool = bool(sfx.get("is_muted")) if sfx != null else false
+	mute_button.text = "音效: 关" if muted else "音效: 开"
 
 
 func show_title(current_target_score: int) -> void:
@@ -168,6 +186,7 @@ func show_title(current_target_score: int) -> void:
 
 
 func show_pause() -> void:
+	_refresh_mute_button()
 	visible = true
 	backdrop.visible = true
 	title_panel.visible = false

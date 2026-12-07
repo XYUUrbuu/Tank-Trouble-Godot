@@ -131,14 +131,14 @@ func _clear_owner_exception() -> void:
 
 
 func _update_expire_blink() -> void:
-	var alpha: float = 1.0
+	var target_modulate: Color = Color.WHITE
 	if blink_before_expire > 0.0 and not life_timer.is_stopped() and life_timer.time_left <= blink_before_expire:
 		var pulse_on: bool = sin(life_timer.time_left * TAU * blink_frequency) >= 0.0
-		alpha = 1.0 if pulse_on else 0.25
+		target_modulate = Color.WHITE if pulse_on else Color(1.0, 0.55, 0.45, 0.28)
 	if is_instance_valid(visual):
-		visual.modulate.a = alpha
+		visual.modulate = target_modulate
 	if is_instance_valid(sprite):
-		sprite.modulate.a = alpha
+		sprite.modulate = target_modulate
 
 
 func _on_life_timer_timeout() -> void:

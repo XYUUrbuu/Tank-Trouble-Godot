@@ -39,6 +39,11 @@ signal tank_destroyed(tank: Tank)
 @export var bullet_spawn_radius: float = 4.5
 @export var bullet_spawn_margin: float = 1.0
 
+@export_group("Feedback")
+@export var recoil_visual_distance: float = 5.5
+@export var recoil_recover_speed: float = 28.0
+@export var recoil_kick_speed: float = 42.0
+
 var move_input: float = 0.0
 var turn_input: float = 0.0
 var is_alive: bool = true
@@ -46,6 +51,8 @@ var active_bullet_count: int = 0
 var bullets_container: Node = null
 
 var _bullet_cast_shape: CircleShape2D = null
+var _recoil_visual_offset: float = 0.0
+var _recoil_velocity: Vector2 = Vector2.ZERO
 
 @onready var collision_shape: CollisionShape2D = $CollisionShape2D
 @onready var visuals: Node2D = $Visuals
@@ -77,8 +84,15 @@ func _physics_process(delta: float) -> void:
 	rotation = wrapf(rotation + turn_input * turn_speed * delta, -PI, PI)
 	var forward: Vector2 = Vector2.RIGHT.rotated(rotation)
 	var current_speed: float = forward_speed if move_input >= 0.0 else backward_speed
-	velocity = forward * (move_input * current_speed)
+	velocity = forward * (move_input * current_speed) + _recoil_velocity
 	move_and_slide()
+
+	_recoil_velocity = _recoil_velocity.move_toward(Vector2.ZERO, recoil_kick_speed * 11.0 * delta)
+	if _recoil_visual_offset > 0.0:
+		_recoil_visual_offset = lerpf(_recoil_visual_offset, 0.0, minf(1.0, delta * recoil_recover_speed))
+		if _recoil_visual_offset < 0.05:
+			_recoil_visual_offset = 0.0
+		visuals.position = Vector2(-_recoil_visual_offset, 0.0)
 
 
 ## Updates whitebox polygons to match the assigned faction color.
@@ -168,6 +182,9 @@ func fire() -> Bullet:
 	active_bullet_count += 1
 	active_bullets_changed.emit(active_bullet_count, max_active_bullets)
 	fire_cooldown_timer.start(fire_cooldown)
+	_recoil_visual_offset = recoil_visual_distance
+	visuals.position = Vector2(-_recoil_visual_offset, 0.0)
+	_recoil_velocity = -forward * recoil_kick_speed
 	fired.emit(bullet)
 	return bullet
 
