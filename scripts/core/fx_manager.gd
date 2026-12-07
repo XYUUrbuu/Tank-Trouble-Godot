@@ -33,6 +33,7 @@ var _tex_muzzle: Texture2D = null
 var _tex_spark_ricochet: Texture2D = null
 var _tex_spark_impact: Texture2D = null
 var _tex_scorch: Texture2D = null
+var _tex_proj_laser: Texture2D = null
 var _tex_soot_radial: ImageTexture = null
 var _add_material: CanvasItemMaterial = null
 
@@ -55,6 +56,7 @@ func _load_textures() -> void:
 	_tex_spark_ricochet = _try_load(GameConfig.TEXTURE_SPARK_RICOCHET)
 	_tex_spark_impact = _try_load(GameConfig.TEXTURE_SPARK_IMPACT)
 	_tex_scorch = _try_load(GameConfig.TEXTURE_SCORCH_MARK)
+	_tex_proj_laser = _try_load(GameConfig.TEXTURE_PROJ_LASER)
 
 
 func _try_load(path: String) -> Texture2D:
@@ -245,6 +247,146 @@ func spawn_ricochet_spark(world_pos: Vector2, normal: Vector2) -> Node2D:
 	particles.emitting = true
 
 	return spark_node
+
+
+## Spawns a multi-bounce additive laser beam, bounce sparks, and laser projectile bolt visuals.
+func spawn_laser_beam(points: PackedVector2Array, tint: Color, bounce_points: Array = []) -> void:
+	if points.size() < 2:
+		return
+	var outer := Line2D.new()
+	outer.name = "LaserBeamOuter"
+	outer.z_index = 7
+	outer.width = 11.0
+	outer.default_color = Color(1.0, 0.23, 0.45, 0.72).lerp(tint, 0.15)
+	outer.material = _add_material
+	outer.begin_cap_mode = Line2D.LINE_CAP_ROUND
+	outer.end_cap_mode = Line2D.LINE_CAP_ROUND
+	outer.joint_mode = Line2D.LINE_JOINT_ROUND
+	outer.points = points
+	add_child(outer)
+
+	var core := Line2D.new()
+	core.name = "LaserBeamCore"
+	core.z_index = 8
+	core.width = 3.6
+	core.default_color = Color(1.0, 0.94, 0.96, 0.98)
+	core.material = _add_material
+	core.begin_cap_mode = Line2D.LINE_CAP_ROUND
+	core.end_cap_mode = Line2D.LINE_CAP_ROUND
+	core.joint_mode = Line2D.LINE_JOINT_ROUND
+	core.points = points
+	add_child(core)
+
+	for beam_line: Line2D in [outer, core]:
+		var tw: Tween = beam_line.create_tween()
+		tw.set_parallel(true)
+		tw.tween_property(beam_line, "width", 0.4, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		tw.tween_property(beam_line, "modulate:a", 0.0, 0.24)
+		tw.chain().tween_callback(beam_line.queue_free)
+
+	if use_sprite_fx and _tex_proj_laser != null:
+		for i: int in range(points.size() - 1):
+			var seg_a: Vector2 = points[i]
+			var seg_b: Vector2 = points[i + 1]
+			if seg_a.distance_squared_to(seg_b) < 25.0:
+				continue
+			var bolt := Sprite2D.new()
+			bolt.name = "LaserBoltSprite"
+			bolt.texture = _tex_proj_laser
+			bolt.material = _add_material
+			bolt.z_index = 8
+			bolt.scale = Vector2(0.55, 0.44)
+			bolt.rotation = (seg_b - seg_a).angle()
+			bolt.global_position = seg_a
+			add_child(bolt)
+			var btw: Tween = bolt.create_tween()
+			btw.set_parallel(true)
+			btw.tween_property(bolt, "global_position", seg_b, 0.14).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+			btw.tween_property(bolt, "modulate:a", 0.0, 0.20)
+			btw.chain().tween_callback(bolt.queue_free)
+
+	for bp_var: Variant in bounce_points:
+		if bp_var is Dictionary:
+			var bp: Dictionary = bp_var as Dictionary
+			spawn_ricochet_spark(bp.get("pos", Vector2.ZERO) as Vector2, bp.get("normal", Vector2.UP) as Vector2)
+
+
+## Spawns an orange frag shell detonation burst.
+func spawn_frag_burst(world_pos: Vector2) -> void:
+	_spawn_shockwave_ring(world_pos, Color("#FF9F1C"))
+	_spawn_impact_star(world_pos)
+	var burst := _create_burst_particles(
+		"FragBurstParticles",
+		7,
+		14,
+		0.32,
+		1.0,
+		Vector2.RIGHT,
+		180.0,
+		120.0,
+		260.0,
+		280.0,
+		360.0,
+		3.0,
+		5.5,
+		Color("#FFD166"),
+		Color("#FF6B35", 0.0)
+	)
+	burst.global_position = world_pos
+	burst.emitting = true
+
+
+## Spawns a cyan crystalline shatter wave when a tank's shield absorbs a hit.
+func spawn_shield_break(world_pos: Vector2) -> void:
+	_spawn_shockwave_ring(world_pos, Color("#38BDF8"))
+	var shards := _create_burst_particles(
+		"ShieldBreakParticles",
+		7,
+		14,
+		0.36,
+		1.0,
+		Vector2.RIGHT,
+		180.0,
+		90.0,
+		210.0,
+		260.0,
+		340.0,
+		2.8,
+		5.0,
+		Color("#BAE6FD"),
+		Color("#38BDF8", 0.0)
+	)
+	shards.global_position = world_pos
+	shards.emitting = true
+
+
+## Spawns a glowing pickup collection ring and floating status text.
+func spawn_pickup_fx(world_pos: Vector2, col: Color, label_text: String) -> void:
+	_spawn_shockwave_ring(world_pos, col)
+	if label_text.is_empty():
+		return
+	var holder := Node2D.new()
+	holder.name = "PickupText"
+	holder.z_index = 9
+	add_child(holder)
+	holder.global_position = world_pos + Vector2(0.0, -18.0)
+
+	var lbl := Label.new()
+	lbl.text = label_text
+	lbl.position = Vector2(-60.0, -12.0)
+	lbl.size = Vector2(120.0, 24.0)
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl.add_theme_font_size_override("font_size", 14)
+	lbl.add_theme_color_override("font_color", col.lightened(0.30))
+	lbl.add_theme_color_override("font_shadow_color", Color(0.03, 0.05, 0.08, 0.85))
+	lbl.add_theme_constant_override("shadow_offset_y", 2)
+	holder.add_child(lbl)
+
+	var tw: Tween = holder.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(holder, "global_position:y", holder.global_position.y - 26.0, 0.65).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(holder, "modulate:a", 0.0, 0.65).set_delay(0.15)
+	tw.chain().tween_callback(holder.queue_free)
 
 
 ## Spawns a tank explosion: scorch + wreckage, impact star, shockwave, 6-frame sheet, debris, and smoke.

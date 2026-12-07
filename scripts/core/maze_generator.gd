@@ -9,7 +9,7 @@ extends Node2D
 @export var max_cols: int = 12
 @export var min_rows: int = 6
 @export var max_rows: int = 8
-@export var randomize_dimensions: bool = false
+@export var randomize_dimensions: bool = true
 @export var cell_size: float = 96.0
 @export var wall_thickness: float = 12.0
 

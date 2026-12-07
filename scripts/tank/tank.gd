@@ -3,7 +3,10 @@ extends CharacterBody2D
 ## Tank body handling physics movement, rotation, firing limits, shadows, beacons, and destruction.
 
 signal fired(bullet: Bullet, safe_spawn_pos: Vector2)
+signal laser_fired(beam_points: PackedVector2Array, bounce_points: Array, safe_spawn_pos: Vector2)
 signal active_bullets_changed(current: int, maximum: int)
+signal equipment_changed(weapon_type: StringName, has_shield: bool)
+signal shield_broken(world_pos: Vector2)
 signal tank_destroyed(tank: Tank)
 signal track_stamped(world_pos: Vector2, angle: float)
 
@@ -40,6 +43,11 @@ signal track_stamped(world_pos: Vector2, angle: float)
 @export var bullet_spawn_radius: float = 4.5
 @export var bullet_spawn_margin: float = 1.0
 
+@export_group("Special Weapons")
+@export var laser_max_bounces: int = 3
+@export var laser_max_length: float = 960.0
+@export var shield_break_invuln_time: float = 0.18
+
 @export_group("Feedback")
 @export var recoil_visual_distance: float = 5.5
 @export var recoil_recover_speed: float = 28.0
@@ -54,6 +62,8 @@ var is_alive: bool = true
 var last_killer_id: int = -1
 var active_bullet_count: int = 0
 var bullets_container: Node = null
+var special_weapon: StringName = &""
+var has_shield: bool = false
 
 var _bullet_cast_shape: CircleShape2D = null
 var _recoil_visual_offset: float = 0.0
@@ -62,6 +72,12 @@ var _track_dist_accum: float = 0.0
 var _prev_pos: Vector2 = Vector2.ZERO
 var _ring_pulse_time: float = 0.0
 var _beacon_node: Node2D = null
+var _shield_invuln_timer: float = 0.0
+var _shield_visual: Node2D = null
+var _shield_ring: Node2D = null
+var _laser_sight: Node2D = null
+var _laser_preview_points: PackedVector2Array = PackedVector2Array()
+var _laser_preview_hits_tank: bool = false
 
 @onready var collision_shape: CollisionShape2D = $CollisionShape2D
 @onready var shadow: Sprite2D = $Shadow
@@ -85,10 +101,13 @@ func _ready() -> void:
 	fire_cooldown_timer.wait_time = fire_cooldown
 	_prev_pos = global_position
 	_build_player_ring()
+	_build_shield_visual()
+	_build_laser_sight()
 	apply_team_color(team_color)
 	_refresh_visual_mode()
 	_update_shadow_transform()
 	active_bullets_changed.emit(active_bullet_count, max_active_bullets)
+	equipment_changed.emit(special_weapon, has_shield)
 
 
 func _physics_process(delta: float) -> void:
@@ -114,6 +133,22 @@ func _physics_process(delta: float) -> void:
 			visuals.scale = Vector2.ONE
 
 	_update_shadow_transform()
+	_shield_invuln_timer = maxf(0.0, _shield_invuln_timer - delta)
+
+	if has_shield and is_instance_valid(_shield_visual) and _shield_visual.visible:
+		if is_instance_valid(_shield_ring):
+			_shield_ring.rotation = wrapf(_shield_ring.rotation - 1.4 * delta, -PI, PI)
+
+	if special_weapon == &"laser" and is_instance_valid(_laser_sight):
+		var forward_vec: Vector2 = Vector2.RIGHT.rotated(rotation)
+		var origin_pt: Vector2 = _compute_safe_muzzle_position(muzzle.global_position)
+		var aim_res: Dictionary = compute_laser_path(origin_pt, forward_vec, laser_max_bounces, laser_max_length)
+		_laser_preview_points = aim_res["points"] as PackedVector2Array
+		_laser_preview_hits_tank = aim_res["hit_tank"] != null
+		_laser_sight.visible = true
+		_laser_sight.queue_redraw()
+	elif is_instance_valid(_laser_sight) and _laser_sight.visible:
+		_laser_sight.visible = false
 
 	if is_instance_valid(player_ring) and player_ring.visible:
 		_ring_pulse_time += delta
@@ -287,37 +322,165 @@ func set_controller(controller: Node) -> void:
 
 
 func can_fire() -> bool:
-	return (
-		is_alive
-		and bullet_scene != null
-		and active_bullet_count < max_active_bullets
-		and fire_cooldown_timer.is_stopped()
-	)
+	if not is_alive or not fire_cooldown_timer.is_stopped():
+		return false
+	if has_special_weapon():
+		return true
+	return bullet_scene != null and active_bullet_count < max_active_bullets
 
 
-## Spawns a ricochet bullet using wall-safe muzzle sweep detection.
+func has_special_weapon() -> bool:
+	return special_weapon != &""
+
+
+## Equips a collected weapon or shield; returns false if duplicate/redundant.
+func apply_pickup(pickup_type: StringName) -> bool:
+	if not is_alive:
+		return false
+	if pickup_type == &"shield":
+		if has_shield:
+			return false
+		has_shield = true
+		if is_instance_valid(_shield_visual):
+			_shield_visual.visible = true
+			_shield_visual.scale = Vector2(0.55, 0.55)
+			var tw: Tween = _shield_visual.create_tween()
+			tw.tween_property(_shield_visual, "scale", Vector2.ONE, 0.20).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		equipment_changed.emit(special_weapon, has_shield)
+		return true
+	if pickup_type == &"laser" or pickup_type == &"frag":
+		if special_weapon == pickup_type:
+			return false
+		special_weapon = pickup_type
+		if is_instance_valid(_laser_sight):
+			_laser_sight.visible = special_weapon == &"laser"
+		equipment_changed.emit(special_weapon, has_shield)
+		return true
+	return false
+
+
+## Handles incoming lethal damage; breaks active shield first before destroying the tank.
+func take_hit(killer_id: int = -1) -> bool:
+	if not is_alive or _shield_invuln_timer > 0.0:
+		return false
+	if has_shield:
+		has_shield = false
+		_shield_invuln_timer = shield_break_invuln_time
+		if is_instance_valid(_shield_visual):
+			_shield_visual.visible = false
+		equipment_changed.emit(special_weapon, has_shield)
+		shield_broken.emit(global_position)
+		return false
+	die(killer_id)
+	return true
+
+
+## Traces a bouncing laser ray from origin along direction across wall reflections.
+func compute_laser_path(
+	origin: Vector2,
+	direction: Vector2,
+	max_bounces: int = 3,
+	max_length: float = 960.0
+) -> Dictionary:
+	var pts := PackedVector2Array([origin])
+	var bounce_pts: Array = []
+	var hit_target: Tank = null
+	var space_state: PhysicsDirectSpaceState2D = get_world_2d().direct_space_state
+	var mask: int = GameConfig.LAYER_WALLS | GameConfig.LAYER_TANKS
+	var cur: Vector2 = origin
+	var dir: Vector2 = direction.normalized()
+	var remaining: float = max_length
+
+	var self_exclude: Array[RID] = [get_rid()]
+	for seg: int in range(max_bounces + 1):
+		if remaining <= 2.0:
+			break
+		var ray := PhysicsRayQueryParameters2D.create(cur, cur + dir * remaining, mask)
+		if seg == 0:
+			ray.exclude = self_exclude
+		ray.hit_from_inside = false
+		var hit: Dictionary = space_state.intersect_ray(ray)
+		if hit.is_empty():
+			pts.append(cur + dir * remaining)
+			break
+
+		var hit_pos: Vector2 = hit["position"]
+		pts.append(hit_pos)
+		remaining -= cur.distance_to(hit_pos)
+
+		var collider: Object = hit["collider"]
+		if collider is Tank:
+			var t: Tank = collider as Tank
+			if is_instance_valid(t) and t.is_alive:
+				hit_target = t
+			break
+
+		var normal: Vector2 = hit["normal"]
+		bounce_pts.append({"pos": hit_pos, "normal": normal})
+		dir = dir.bounce(normal).normalized()
+		cur = hit_pos + normal * 2.0
+
+	return {
+		"points": pts,
+		"hit_tank": hit_target,
+		"bounce_points": bounce_pts,
+	}
+
+
+## Fires standard ricochet bullet, instant bouncing laser beam, or frag shell.
 func fire() -> Bullet:
 	if not can_fire():
+		return null
+
+	var forward: Vector2 = Vector2.RIGHT.rotated(rotation)
+	var spawn_pos: Vector2 = _compute_safe_muzzle_position(muzzle.global_position)
+
+	if special_weapon == &"laser":
+		special_weapon = &""
+		if is_instance_valid(_laser_sight):
+			_laser_sight.visible = false
+		equipment_changed.emit(special_weapon, has_shield)
+
+		var beam_res: Dictionary = compute_laser_path(spawn_pos, forward, laser_max_bounces, laser_max_length)
+		fire_cooldown_timer.start(fire_cooldown)
+		_recoil_visual_offset = recoil_visual_distance * 1.25
+		visuals.position = Vector2(-_recoil_visual_offset, 0.0)
+		visuals.scale = recoil_squash_scale
+		_recoil_velocity = -forward * (recoil_kick_speed * 1.2)
+		laser_fired.emit(beam_res["points"] as PackedVector2Array, beam_res["bounce_points"] as Array, spawn_pos)
+
+		var victim: Variant = beam_res["hit_tank"]
+		if victim != null and is_instance_valid(victim) and victim is Tank:
+			(victim as Tank).take_hit(tank_id)
+		return null
+
+	var target_parent: Node = bullets_container if is_instance_valid(bullets_container) else get_parent()
+	if bullet_scene == null or target_parent == null:
 		return null
 
 	var bullet: Bullet = bullet_scene.instantiate() as Bullet
 	if bullet == null:
 		return null
 
-	var forward: Vector2 = Vector2.RIGHT.rotated(rotation)
-	var spawn_pos: Vector2 = _compute_safe_muzzle_position(muzzle.global_position)
-	var target_parent: Node = bullets_container if is_instance_valid(bullets_container) else get_parent()
-	if target_parent == null:
-		bullet.queue_free()
-		return null
+	var firing_frag: bool = special_weapon == &"frag"
+	if firing_frag:
+		special_weapon = &""
+		equipment_changed.emit(special_weapon, has_shield)
+		bullet.configure_variant(&"frag")
+	else:
+		bullet.configure_variant(&"normal")
 
 	target_parent.add_child(bullet)
 	bullet.global_position = spawn_pos
-	bullet.setup(forward, self, bullet_speed, team_color.lightened(0.22))
-	bullet.bullet_expired.connect(_on_bullet_expired)
 
-	active_bullet_count += 1
-	active_bullets_changed.emit(active_bullet_count, max_active_bullets)
+	if firing_frag:
+		bullet.setup(forward, self, 295.0, Color("#FF9F1C"))
+	else:
+		bullet.setup(forward, self, bullet_speed, team_color.lightened(0.22))
+		bullet.bullet_expired.connect(_on_bullet_expired)
+		active_bullet_count += 1
+		active_bullets_changed.emit(active_bullet_count, max_active_bullets)
+
 	fire_cooldown_timer.start(fire_cooldown)
 	_recoil_visual_offset = recoil_visual_distance
 	visuals.position = Vector2(-_recoil_visual_offset, 0.0)
@@ -325,6 +488,79 @@ func fire() -> Bullet:
 	_recoil_velocity = -forward * recoil_kick_speed
 	fired.emit(bullet, spawn_pos)
 	return bullet
+
+
+func _build_shield_visual() -> void:
+	_shield_visual = Node2D.new()
+	_shield_visual.name = "ShieldVisual"
+	_shield_visual.visible = false
+	_shield_visual.z_index = 2
+	add_child(_shield_visual)
+
+	var fill := Polygon2D.new()
+	fill.color = Color(0.22, 0.74, 0.97, 0.16)
+	var fill_pts := PackedVector2Array()
+	for i: int in range(24):
+		var ang: float = TAU * float(i) / 24.0
+		fill_pts.append(Vector2(cos(ang), sin(ang)) * 24.5)
+	fill.polygon = fill_pts
+	_shield_visual.add_child(fill)
+
+	_shield_ring = Node2D.new()
+	_shield_visual.add_child(_shield_ring)
+	for i: int in range(6):
+		var a0: float = TAU * float(i) / 6.0
+		var arc := Line2D.new()
+		arc.width = 2.4
+		arc.default_color = Color("#5CE1FF")
+		arc.begin_cap_mode = Line2D.LINE_CAP_ROUND
+		arc.end_cap_mode = Line2D.LINE_CAP_ROUND
+		var pts := PackedVector2Array()
+		for k: int in range(5):
+			var a: float = a0 + deg_to_rad(38.0) * float(k) / 4.0
+			pts.append(Vector2(cos(a), sin(a)) * 25.0)
+		arc.points = pts
+		_shield_ring.add_child(arc)
+
+
+func _build_laser_sight() -> void:
+	_laser_sight = Node2D.new()
+	_laser_sight.name = "LaserSight"
+	_laser_sight.top_level = true
+	_laser_sight.z_as_relative = false
+	_laser_sight.z_index = 4
+	_laser_sight.visible = false
+	_laser_sight.draw.connect(_on_laser_sight_draw)
+	add_child(_laser_sight)
+
+
+func _on_laser_sight_draw() -> void:
+	if _laser_preview_points.size() < 2:
+		return
+	var base_alpha: float = 0.78 if tank_id == 0 else 0.42
+	var line_col := Color(1.0, 0.23, 0.42, base_alpha)
+	var seg_len: float = 8.0
+	var step_len: float = 15.0
+
+	for i: int in range(_laser_preview_points.size() - 1):
+		var p0: Vector2 = _laser_preview_points[i]
+		var p1: Vector2 = _laser_preview_points[i + 1]
+		var diff: Vector2 = p1 - p0
+		var dist: float = diff.length()
+		if dist < 1.0:
+			continue
+		var dir: Vector2 = diff / dist
+		var cur: float = 0.0
+		while cur < dist:
+			var a: Vector2 = p0 + dir * cur
+			var b: Vector2 = p0 + dir * minf(cur + seg_len, dist)
+			_laser_sight.draw_line(a, b, line_col, 1.8, true)
+			cur += step_len
+		if i < _laser_preview_points.size() - 2:
+			_laser_sight.draw_circle(p1, 3.0, Color(1.0, 0.65, 0.75, base_alpha))
+
+	var tip: Vector2 = _laser_preview_points[_laser_preview_points.size() - 1]
+	_laser_sight.draw_circle(tip, 4.2 if _laser_preview_hits_tank else 2.6, Color("#FF4D79") if _laser_preview_hits_tank else line_col)
 
 
 func _compute_safe_muzzle_position(target_pos: Vector2) -> Vector2:
@@ -353,6 +589,8 @@ func die(killer_id: int = -1) -> void:
 		return
 	last_killer_id = killer_id
 	is_alive = false
+	special_weapon = &""
+	has_shield = false
 	move_input = 0.0
 	turn_input = 0.0
 	velocity = Vector2.ZERO
@@ -362,6 +600,10 @@ func die(killer_id: int = -1) -> void:
 		shadow.visible = false
 	if is_instance_valid(player_ring):
 		player_ring.visible = false
+	if is_instance_valid(_shield_visual):
+		_shield_visual.visible = false
+	if is_instance_valid(_laser_sight):
+		_laser_sight.visible = false
 	if is_instance_valid(_beacon_node):
 		_beacon_node.queue_free()
 		_beacon_node = null
@@ -369,6 +611,8 @@ func die(killer_id: int = -1) -> void:
 	queue_free()
 
 
-func _on_bullet_expired(_bullet: Bullet) -> void:
+func _on_bullet_expired(bullet: Bullet) -> void:
+	if is_instance_valid(bullet) and not bullet.counts_toward_ammo:
+		return
 	active_bullet_count = maxi(0, active_bullet_count - 1)
 	active_bullets_changed.emit(active_bullet_count, max_active_bullets)

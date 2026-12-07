@@ -7,7 +7,10 @@ enum State { NAVIGATE, ENGAGE_DIRECT, ENGAGE_RICOCHET, EVADE, UNSTUCK }
 @export var personality: StringName = &"aggro"
 @export var decision_interval: float = 0.12
 @export var evade_radius: float = 220.0
+@export var evade_ricochet_range: float = 340.0
 @export var evade_ttc: float = 0.65
+@export var engage_weave_speed: float = 0.48
+@export var engage_weave_interval: float = 0.65
 @export var aim_jitter_deg: float = 4.0
 @export var aim_fire_tolerance_deg: float = 8.0
 @export var fire_delay_bonus: float = 0.12
@@ -50,10 +53,13 @@ var _last_progress_pos: Vector2 = Vector2.ZERO
 var _unstuck_remaining: float = 0.0
 var _unstuck_move: float = -0.85
 var _unstuck_turn: float = 1.0
+var _weave_timer: float = 0.0
+var _weave_dir: float = 1.0
 
 
 func _init() -> void:
 	_rng.randomize()
+	_weave_dir = 1.0 if _rng.randf() < 0.5 else -1.0
 
 
 ## Configures personality parameters before or after attaching to a tank.
@@ -125,6 +131,7 @@ func _physics_process(delta: float) -> void:
 	_fire_bonus_timer = maxf(0.0, _fire_bonus_timer - delta)
 	_jitter_timer = maxf(0.0, _jitter_timer - delta)
 	_nav_repath_timer = maxf(0.0, _nav_repath_timer - delta)
+	_weave_timer = maxf(0.0, _weave_timer - delta)
 
 	if _unstuck_remaining > 0.0:
 		_unstuck_remaining -= delta
@@ -172,13 +179,13 @@ func _physics_process(delta: float) -> void:
 		and _has_desired_angle
 		and absf(angle_err) <= deg_to_rad(aim_fire_tolerance_deg)
 		and _fire_bonus_timer <= 0.0
-		and _tank.active_bullet_count < max_burst_bullets
+		and (_tank.has_special_weapon() or _tank.active_bullet_count < max_burst_bullets)
 		and _tank.can_fire()
 	):
 		var forward: Vector2 = Vector2.RIGHT.rotated(_tank.rotation)
 		if _is_shot_safe(forward):
 			var fired_bullet: Bullet = _tank.fire()
-			if fired_bullet != null:
+			if fired_bullet != null or not _tank.fire_cooldown_timer.is_stopped():
 				_fire_bonus_timer = fire_delay_bonus
 				_jitter_timer = 0.0
 		_wants_to_fire = false
@@ -216,14 +223,14 @@ func _try_evade() -> bool:
 	var best_dir: Vector2 = Vector2.ZERO
 	var best_to_me: Vector2 = Vector2.ZERO
 	var found: bool = false
+	var max_scan_dist: float = maxf(evade_radius, evade_ricochet_range)
+	var hit_margin: float = GameConfig.TANK_RADIUS + GameConfig.BULLET_RADIUS + 14.0
 
 	for item: Variant in bullets:
 		if not (item is Bullet):
 			continue
 		var b: Bullet = item as Bullet
 		if not is_instance_valid(b) or b.is_queued_for_deletion():
-			continue
-		if b.owner_tank == _tank and float(b.get("_age")) < b.self_hit_grace_time + 0.04:
 			continue
 
 		var speed_sq: float = b.velocity.length_squared()
@@ -232,35 +239,64 @@ func _try_evade() -> bool:
 
 		var to_me: Vector2 = _tank.global_position - b.global_position
 		var dist: float = to_me.length()
-		if dist > evade_radius:
+		if dist > max_scan_dist:
 			continue
 
-		var v_dir: Vector2 = b.velocity.normalized()
-		var proj: float = to_me.dot(v_dir)
-		if proj <= 0.0:
-			continue
+		var b_speed: float = sqrt(speed_sq)
+		var v_dir: Vector2 = b.velocity / b_speed
+		var is_own_fresh: bool = b.owner_tank == _tank and float(b.get("_age")) < b.self_hit_grace_time + 0.04
 
-		var ttc: float = proj / sqrt(speed_sq)
-		if ttc > evade_ttc:
-			continue
+		# 1. Direct bullet trajectory check
+		if not is_own_fresh and dist <= evade_radius:
+			var proj: float = to_me.dot(v_dir)
+			if proj > 0.0:
+				var ttc: float = proj / b_speed
+				if ttc <= evade_ttc and absf(to_me.cross(v_dir)) <= hit_margin:
+					var wall_ray := PhysicsRayQueryParameters2D.create(
+						b.global_position,
+						_tank.global_position,
+						GameConfig.LAYER_WALLS
+					)
+					if space_state.intersect_ray(wall_ray).is_empty() and ttc < best_ttc:
+						best_ttc = ttc
+						best_dir = v_dir
+						best_to_me = to_me
+						found = true
 
-		var perp_dist: float = absf(to_me.cross(v_dir))
-		if perp_dist > GameConfig.TANK_RADIUS + GameConfig.BULLET_RADIUS + 14.0:
-			continue
-
-		var wall_ray := PhysicsRayQueryParameters2D.create(
-			b.global_position,
-			_tank.global_position,
-			GameConfig.LAYER_WALLS
-		)
-		if not space_state.intersect_ray(wall_ray).is_empty():
-			continue
-
-		if ttc < best_ttc:
-			best_ttc = ttc
-			best_dir = v_dir
-			best_to_me = to_me
-			found = true
+		# 2. 1-bounce reflected bullet prediction
+		var max_travel: float = b_speed * evade_ttc
+		var bounce_ray_len: float = minf(max_travel, evade_ricochet_range)
+		if bounce_ray_len > 16.0:
+			var first_ray := PhysicsRayQueryParameters2D.create(
+				b.global_position,
+				b.global_position + v_dir * bounce_ray_len,
+				GameConfig.LAYER_WALLS
+			)
+			first_ray.hit_from_inside = false
+			var wall_hit: Dictionary = space_state.intersect_ray(first_ray)
+			if not wall_hit.is_empty():
+				var hit_pos: Vector2 = wall_hit["position"]
+				var hit_normal: Vector2 = wall_hit["normal"]
+				var seg1_len: float = b.global_position.distance_to(hit_pos)
+				var rem_travel: float = max_travel - seg1_len
+				if rem_travel > 12.0:
+					var ref_dir: Vector2 = v_dir.bounce(hit_normal).normalized()
+					var bounce_origin: Vector2 = hit_pos + hit_normal * 2.0
+					var to_me_ref: Vector2 = _tank.global_position - bounce_origin
+					var proj_ref: float = to_me_ref.dot(ref_dir)
+					if proj_ref > 0.0 and proj_ref <= rem_travel and absf(to_me_ref.cross(ref_dir)) <= hit_margin:
+						var seg2_wall_ray := PhysicsRayQueryParameters2D.create(
+							bounce_origin,
+							_tank.global_position,
+							GameConfig.LAYER_WALLS
+						)
+						if space_state.intersect_ray(seg2_wall_ray).is_empty():
+							var total_ttc: float = (seg1_len + proj_ref) / b_speed
+							if total_ttc < best_ttc:
+								best_ttc = total_ttc
+								best_dir = ref_dir
+								best_to_me = to_me_ref
+								found = true
 
 	if not found:
 		return false
@@ -316,16 +352,43 @@ func _try_engage_direct(enemies: Array[Tank]) -> bool:
 		_jitter_timer = 0.55
 
 	var to_enemy: Vector2 = best_enemy.global_position - _tank.global_position
-	_desired_angle = wrapf(to_enemy.angle() + _current_jitter_rad, -PI, PI)
-	_has_desired_angle = true
+	var fwd: Vector2 = Vector2.RIGHT.rotated(_tank.rotation)
+	var mid_range_weave: bool = false
 
 	if best_dist > preferred_range + 45.0:
-		_desired_move = 0.85 if _measure_wall_clearance(Vector2.RIGHT.rotated(_tank.rotation), 42.0) > 36.0 else 0.0
+		_desired_move = 0.85 if _measure_wall_clearance(fwd, 42.0) > 36.0 else 0.0
 	elif best_dist < preferred_range - 45.0:
-		_desired_move = -0.7 if _measure_wall_clearance(-Vector2.RIGHT.rotated(_tank.rotation), 42.0) > 36.0 else 0.0
+		_desired_move = -0.7 if _measure_wall_clearance(-fwd, 42.0) > 36.0 else 0.0
 	else:
-		_desired_move = 0.0
+		mid_range_weave = true
+		if _weave_timer <= 0.0:
+			_weave_dir = -_weave_dir
+			_weave_timer = _rng.randf_range(engage_weave_interval * 0.75, engage_weave_interval * 1.35)
+		var fwd_clear: float = _measure_wall_clearance(fwd, 48.0)
+		var back_clear: float = _measure_wall_clearance(-fwd, 48.0)
+		if _weave_dir > 0.0:
+			if fwd_clear > 38.0:
+				_desired_move = engage_weave_speed
+			elif back_clear > 38.0:
+				_weave_dir = -1.0
+				_desired_move = -engage_weave_speed * 0.85
+			else:
+				_desired_move = 0.0
+		else:
+			if back_clear > 38.0:
+				_desired_move = -engage_weave_speed * 0.85
+			elif fwd_clear > 38.0:
+				_weave_dir = 1.0
+				_desired_move = engage_weave_speed
+			else:
+				_desired_move = 0.0
 
+	var aim_offset: float = 0.0
+	if mid_range_weave and (_fire_bonus_timer > 0.0 or not _tank.can_fire()):
+		aim_offset = deg_to_rad(18.0) * _weave_dir
+
+	_desired_angle = wrapf(to_enemy.angle() + _current_jitter_rad + aim_offset, -PI, PI)
+	_has_desired_angle = true
 	_wants_to_fire = true
 	current_state = State.ENGAGE_DIRECT
 	return true

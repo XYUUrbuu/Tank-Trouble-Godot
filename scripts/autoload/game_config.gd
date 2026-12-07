@@ -11,6 +11,7 @@ const LAYER_PICKUPS: int = 8
 const GROUP_WALLS: StringName = &"walls"
 const GROUP_TANKS: StringName = &"tanks"
 const GROUP_BULLETS: StringName = &"bullets"
+const GROUP_PICKUPS: StringName = &"pickups"
 
 # Arena / maze layout dimensions
 const CELL_SIZE: float = 96.0
@@ -44,6 +45,32 @@ const TEXTURE_MUZZLE_FLASH: String = "res://assets/art/fx/muzzle_flash.png"
 const TEXTURE_SPARK_RICOCHET: String = "res://assets/art/fx/spark_ricochet.png"
 const TEXTURE_SPARK_IMPACT: String = "res://assets/art/fx/spark_impact.png"
 const TEXTURE_SCORCH_MARK: String = "res://assets/art/fx/scorch_mark.png"
+const TEXTURE_PICKUP_LASER: String = "res://assets/art/pickups/pickup_laser.png"
+const TEXTURE_PICKUP_FRAG: String = "res://assets/art/pickups/pickup_frag.png"
+const TEXTURE_PICKUP_SHIELD: String = "res://assets/art/pickups/pickup_shield.png"
+const TEXTURE_PROJ_LASER: String = "res://assets/art/projectiles/projectile_laser.png"
+const TEXTURE_PROJ_FRAG: String = "res://assets/art/projectiles/projectile_frag.png"
+
+const PICKUP_DEFS: Dictionary = {
+	&"laser": {
+		"label": "激光束",
+		"short": "激光",
+		"color": Color("#FF3B6B"),
+		"texture": TEXTURE_PICKUP_LASER,
+	},
+	&"frag": {
+		"label": "破片弹",
+		"short": "破片",
+		"color": Color("#FF9F1C"),
+		"texture": TEXTURE_PICKUP_FRAG,
+	},
+	&"shield": {
+		"label": "护盾",
+		"short": "护盾",
+		"color": Color("#38BDF8"),
+		"texture": TEXTURE_PICKUP_SHIELD,
+	},
+}
 
 # Optional external audio override base paths (checks .wav then .ogg before procedural fallback)
 const SFX_BASE_PATHS: Dictionary = {
@@ -59,6 +86,9 @@ const SFX_BASE_PATHS: Dictionary = {
 	&"bullet_expire": "res://assets/audio/sfx_bullet_expire",
 	&"radar_ping": "res://assets/audio/sfx_radar_ping",
 	&"match_start": "res://assets/audio/sfx_match_start",
+	&"laser_fire": "res://assets/audio/sfx_laser_fire",
+	&"frag_burst": "res://assets/audio/sfx_frag_burst",
+	&"shield_break": "res://assets/audio/sfx_shield_break",
 }
 
 # Faction slot definitions (1 Player + 3 AI Bots)

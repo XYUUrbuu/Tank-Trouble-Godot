@@ -6,6 +6,7 @@ signal bounced(hit_position: Vector2, normal: Vector2)
 signal hit_tank(tank: Node2D, hit_position: Vector2)
 signal timed_out(world_pos: Vector2)
 signal bullet_expired(bullet: Bullet)
+signal frag_detonated(world_pos: Vector2, normal: Vector2, owner_ref: Node2D, p_owner_id: int, tint: Color)
 
 @export var speed: float = 340.0
 @export var lifetime: float = 8.0:
@@ -18,6 +19,7 @@ signal bullet_expired(bullet: Bullet)
 @export var blink_before_expire: float = 1.0
 @export var blink_frequency: float = 12.0
 @export var max_bounces_per_step: int = 4
+@export var frag_detonate_bounces: int = 2
 
 @export_group("Visuals")
 @export var use_sprite_art: bool = true:
@@ -35,10 +37,15 @@ signal bullet_expired(bullet: Bullet)
 
 var owner_tank: Node2D = null
 var owner_id: int = -1
+var projectile_kind: StringName = &"normal"
+var counts_toward_ammo: bool = true
 
 var _age: float = 0.0
 var _owner_exception_active: bool = false
 var _is_destroyed: bool = false
+var _frag_exploded: bool = false
+var _bounce_count: int = 0
+var _base_sprite_scale: Vector2 = Vector2(0.46, 0.46)
 var _trail_tint: Color = Color(1.0, 0.92, 0.72)
 
 @onready var visual: Polygon2D = $Visual
@@ -62,6 +69,40 @@ func _ready() -> void:
 	life_timer.wait_time = lifetime
 	life_timer.one_shot = true
 	life_timer.start(lifetime)
+
+
+## Configures specialized projectile behavior and visuals (&"normal", &"frag", &"shrapnel").
+func configure_variant(kind: StringName) -> void:
+	projectile_kind = kind
+	match kind:
+		&"frag":
+			counts_toward_ammo = false
+			speed = 295.0
+			lifetime = 1.65
+			blink_before_expire = 0.45
+			_base_sprite_scale = Vector2(0.44, 0.44)
+			sprite_texture_path = GameConfig.TEXTURE_PROJ_FRAG
+			if is_instance_valid(trail):
+				trail.width = 6.5
+		&"shrapnel":
+			counts_toward_ammo = false
+			speed = 410.0
+			lifetime = 1.45
+			blink_before_expire = 0.35
+			self_hit_grace_time = 0.08
+			_base_sprite_scale = Vector2(0.30, 0.30)
+			sprite_texture_path = GameConfig.TEXTURE_BULLET
+			if is_instance_valid(trail):
+				trail.width = 3.2
+		_:
+			projectile_kind = &"normal"
+			counts_toward_ammo = true
+			_base_sprite_scale = Vector2(0.46, 0.46)
+			sprite_texture_path = GameConfig.TEXTURE_BULLET
+			if is_instance_valid(trail):
+				trail.width = 5.4
+	if is_node_ready():
+		_refresh_visual_mode()
 
 
 ## Initializes bullet velocity, facing, owner grace exception, and faction trail tint.
@@ -146,8 +187,10 @@ func _refresh_visual_mode() -> void:
 	var show_sprite: bool = loaded_tex != null
 	if show_sprite:
 		sprite.texture = loaded_tex
+		sprite.scale = _base_sprite_scale
 		if is_instance_valid(shadow):
 			shadow.texture = loaded_tex
+			shadow.scale = _base_sprite_scale
 	sprite.visible = show_sprite
 	if is_instance_valid(shadow):
 		shadow.visible = show_sprite
@@ -180,12 +223,22 @@ func _physics_process(delta: float) -> void:
 					break
 				var target_alive: bool = bool(collider_node.get("is_alive"))
 				if target_alive:
-					collider_node.call("die", owner_id)
+					if collider_node.has_method("take_hit"):
+						collider_node.call("take_hit", owner_id)
+					else:
+						collider_node.call("die", owner_id)
 					hit_tank.emit(collider_node, collision.get_position())
+				if projectile_kind == &"frag":
+					_detonate_frag(collision.get_position(), collision.get_normal())
 				_destroy()
 				return
 
 		var normal: Vector2 = collision.get_normal()
+		_bounce_count += 1
+		if projectile_kind == &"frag" and _bounce_count >= frag_detonate_bounces:
+			_detonate_frag(collision.get_position(), normal)
+			_destroy()
+			return
 		velocity = velocity.bounce(normal)
 		if velocity.length_squared() > 0.0001:
 			velocity = velocity.normalized() * speed
@@ -214,14 +267,14 @@ func _clear_owner_exception() -> void:
 
 func _update_expire_blink() -> void:
 	var target_modulate: Color = Color.WHITE
-	var sprite_scale := Vector2(0.46, 0.46)
+	var sprite_scale: Vector2 = _base_sprite_scale
 	var poly_scale := Vector2.ONE
 	if blink_before_expire > 0.0 and not life_timer.is_stopped() and life_timer.time_left <= blink_before_expire:
 		var pulse_on: bool = sin(life_timer.time_left * TAU * blink_frequency) >= 0.0
 		if not pulse_on:
 			target_modulate = Color(1.0, 0.55, 0.45, 0.28)
 		else:
-			sprite_scale = Vector2(0.55, 0.55)
+			sprite_scale = _base_sprite_scale * 1.2
 			poly_scale = Vector2(1.2, 1.2)
 	if is_instance_valid(visual):
 		visual.modulate = target_modulate
@@ -232,8 +285,18 @@ func _update_expire_blink() -> void:
 
 
 func _on_life_timer_timeout() -> void:
-	timed_out.emit(global_position)
+	if projectile_kind == &"frag":
+		_detonate_frag(global_position, Vector2.ZERO)
+	else:
+		timed_out.emit(global_position)
 	_destroy()
+
+
+func _detonate_frag(pos: Vector2, normal: Vector2) -> void:
+	if _frag_exploded:
+		return
+	_frag_exploded = true
+	frag_detonated.emit(pos, normal, owner_tank, owner_id, _trail_tint)
 
 
 func _destroy() -> void:

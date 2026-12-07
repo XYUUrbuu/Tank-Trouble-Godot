@@ -4,7 +4,7 @@ extends Control
 ## High-tech interactive tactical cover screen with mouse-reactive shader,
 ## magnetic constellation network, targeting reticle, and live-aiming faction pods.
 
-signal start_match_requested(target_score: int)
+signal start_match_requested(target_score: int, map_size_preset: StringName)
 
 @export var mouse_smooth_speed: float = 14.0
 @export var node_count: int = 38
@@ -14,6 +14,12 @@ signal start_match_requested(target_score: int)
 @export var parallax_bg_strength: float = 28.0
 
 const SCORE_PRESETS: Array[int] = [3, 5, 7, 10]
+const MAP_SIZE_PRESETS: Array[Dictionary] = [
+	{"id": &"random", "label": "随机 (8×6~12×8)"},
+	{"id": &"small", "label": "小 8×6"},
+	{"id": &"medium", "label": "中 10×7"},
+	{"id": &"large", "label": "大 12×8"},
+]
 const DEFAULT_ACCENT: Color = Color("#38BDF8")
 const DEFAULT_SECONDARY: Color = Color("#1D5B9E")
 const TRAIL_MAX_POINTS: int = 14
@@ -29,12 +35,14 @@ const TRAIL_MAX_POINTS: int = 14
 @onready var minus_button: Button = $HeroParallaxRoot/HeroCenter/MainColumn/ConsolePanel/Margin/VBox/ScoreRow/MinusButton
 @onready var target_score_value: Label = $HeroParallaxRoot/HeroCenter/MainColumn/ConsolePanel/Margin/VBox/ScoreRow/TargetScoreValue
 @onready var plus_button: Button = $HeroParallaxRoot/HeroCenter/MainColumn/ConsolePanel/Margin/VBox/ScoreRow/PlusButton
+@onready var map_size_presets_box: HBoxContainer = $HeroParallaxRoot/HeroCenter/MainColumn/ConsolePanel/Margin/VBox/MapSizeRow/MapSizePresetsBox
 @onready var start_button: Button = $HeroParallaxRoot/HeroCenter/MainColumn/ConsolePanel/Margin/VBox/ActionRow/StartButton
 @onready var sheen_bar: ColorRect = $HeroParallaxRoot/HeroCenter/MainColumn/ConsolePanel/Margin/VBox/ActionRow/StartButton/SheenBar
 @onready var mute_button: Button = $HeroParallaxRoot/HeroCenter/MainColumn/ConsolePanel/Margin/VBox/ActionRow/MuteButton
 @onready var fg_reticle_canvas: Control = $FgReticleCanvas
 
 var _target_score: int = GameConfig.DEFAULT_WIN_SCORE
+var _map_size_preset: StringName = &"random"
 var _rng := RandomNumberGenerator.new()
 var _elapsed: float = 0.0
 var _raw_mouse_pos: Vector2 = Vector2(640.0, 360.0)
@@ -55,6 +63,7 @@ var _sparks: Array[Dictionary] = []
 var _trail_points: Array[Vector2] = []
 var _faction_pods: Array[Dictionary] = []
 var _preset_buttons: Dictionary = {}
+var _map_size_buttons: Dictionary = {}
 
 
 func _ready() -> void:
@@ -68,6 +77,7 @@ func _ready() -> void:
 	_style_console_panel()
 	_build_faction_pods()
 	_build_score_presets()
+	_build_map_size_presets()
 	_setup_buttons()
 	_init_constellation_nodes()
 
@@ -76,6 +86,7 @@ func _ready() -> void:
 	_smooth_mouse_pos = _raw_mouse_pos
 	_mouse_uv = Vector2(0.5, 0.5)
 	_refresh_target_score_ui()
+	_refresh_map_size_ui()
 	_refresh_mute_button()
 	_sync_shader_uniforms()
 
@@ -133,13 +144,15 @@ func _input(event: InputEvent) -> void:
 
 
 ## Shows the interactive cover screen and resets input/shader state cleanly.
-func show_cover(current_target_score: int) -> void:
+func show_cover(current_target_score: int, current_map_size: StringName = &"") -> void:
 	if _launch_tween != null and _launch_tween.is_valid():
 		_launch_tween.kill()
 		_launch_tween = null
 
 	_is_launching = false
 	_target_score = clampi(current_target_score, 1, 15)
+	if current_map_size != &"":
+		_map_size_preset = current_map_size
 	_hovered_slot_idx = -1
 	_target_accent = DEFAULT_ACCENT
 	_current_accent = DEFAULT_ACCENT
@@ -171,6 +184,7 @@ func show_cover(current_target_score: int) -> void:
 	set_process(true)
 	set_process_input(true)
 	_refresh_target_score_ui()
+	_refresh_map_size_ui()
 	_refresh_mute_button()
 	_sync_shader_uniforms()
 	start_button.grab_focus()
@@ -210,6 +224,10 @@ func simulate_click(pos: Vector2) -> void:
 
 func get_target_score() -> int:
 	return _target_score
+
+
+func get_map_size_preset() -> StringName:
+	return _map_size_preset
 
 
 func get_tank_sprite_rotations() -> Array[float]:
@@ -431,6 +449,26 @@ func _build_score_presets() -> void:
 		_preset_buttons[val] = btn
 
 
+func _build_map_size_presets() -> void:
+	if not is_instance_valid(map_size_presets_box):
+		return
+	for child: Node in map_size_presets_box.get_children():
+		map_size_presets_box.remove_child(child)
+		child.queue_free()
+	_map_size_buttons.clear()
+
+	for spec: Dictionary in MAP_SIZE_PRESETS:
+		var preset_id: StringName = spec["id"] as StringName
+		var btn := Button.new()
+		btn.custom_minimum_size = Vector2(138.0 if preset_id == &"random" else 82.0, 34.0)
+		btn.text = str(spec["label"])
+		btn.add_theme_font_size_override("font_size", 13)
+		btn.pressed.connect(func() -> void: _select_map_size(preset_id))
+		_bind_button_feedback(btn, false)
+		map_size_presets_box.add_child(btn)
+		_map_size_buttons[preset_id] = btn
+
+
 func _setup_buttons() -> void:
 	minus_button.pressed.connect(func() -> void: _select_target_score(_target_score - 1))
 	plus_button.pressed.connect(func() -> void: _select_target_score(_target_score + 1))
@@ -508,6 +546,15 @@ func _select_target_score(new_score: int) -> void:
 		sfx.call("play_ui_click")
 
 
+func _style_preset_pill(btn: Button, active: bool) -> void:
+	if active:
+		_apply_pill_style(btn, Color(0.11, 0.42, 0.72, 0.95), Color("#38BDF8"), 7, 2)
+		btn.add_theme_color_override("font_color", Color("#F8FAFC"))
+	else:
+		_apply_pill_style(btn, Color(0.08, 0.115, 0.18, 0.85), Color(0.22, 0.34, 0.50, 0.65), 7, 1)
+		btn.add_theme_color_override("font_color", Color("#94A3B8"))
+
+
 func _refresh_target_score_ui() -> void:
 	target_score_value.text = "%d 分" % _target_score
 	minus_button.disabled = _target_score <= 1
@@ -516,13 +563,22 @@ func _refresh_target_score_ui() -> void:
 	for val_key: Variant in _preset_buttons.keys():
 		var val: int = int(val_key)
 		var btn: Button = _preset_buttons[val_key] as Button
-		var active: bool = val == _target_score
-		if active:
-			_apply_pill_style(btn, Color(0.11, 0.42, 0.72, 0.95), Color("#38BDF8"), 7, 2)
-			btn.add_theme_color_override("font_color", Color("#F8FAFC"))
-		else:
-			_apply_pill_style(btn, Color(0.08, 0.115, 0.18, 0.85), Color(0.22, 0.34, 0.50, 0.65), 7, 1)
-			btn.add_theme_color_override("font_color", Color("#94A3B8"))
+		_style_preset_pill(btn, val == _target_score)
+
+
+func _select_map_size(preset_id: StringName) -> void:
+	_map_size_preset = preset_id
+	_refresh_map_size_ui()
+	var sfx := _get_sfx()
+	if sfx != null:
+		sfx.call("play_ui_click")
+
+
+func _refresh_map_size_ui() -> void:
+	for key_var: Variant in _map_size_buttons.keys():
+		var pid: StringName = key_var as StringName
+		var btn: Button = _map_size_buttons[key_var] as Button
+		_style_preset_pill(btn, pid == _map_size_preset)
 
 
 func _on_mute_pressed() -> void:
@@ -560,7 +616,7 @@ func _on_start_pressed() -> void:
 	_launch_tween.tween_property(hero_parallax_root, "scale", Vector2(1.03, 1.03), 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	_launch_tween.tween_property(hero_parallax_root, "modulate:a", 0.0, 0.20)
 	_launch_tween.chain().tween_callback(func() -> void:
-		start_match_requested.emit(_target_score)
+		start_match_requested.emit(_target_score, _map_size_preset)
 	)
 
 

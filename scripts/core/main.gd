@@ -13,6 +13,8 @@ signal player_ammo_changed(remaining: int, maximum: int)
 signal pause_changed(is_paused: bool)
 
 @export var tank_scene: PackedScene = preload("res://scenes/tank/tank.tscn")
+@export var bullet_scene: PackedScene = preload("res://scenes/bullet/bullet.tscn")
+@export var frag_shrapnel_count: int = 8
 @export var target_score: int = 5
 @export var round_end_delay: float = 2.5
 @export var next_round_banner_delay: float = 1.6
@@ -29,6 +31,7 @@ signal pause_changed(is_paused: bool)
 
 var current_state: GameState = GameState.TITLE
 var round_number: int = 0
+var map_size_preset: StringName = &"random"
 var scores: Dictionary = {0: 0, 1: 0, 2: 0, 3: 0}
 
 var _player_tank: Tank = null
@@ -43,6 +46,7 @@ var _countdown_tick_bucket: int = -1
 
 @onready var arena: Node2D = $Arena
 @onready var maze_generator: MazeGenerator = $Arena/MazeRoot
+@onready var pickup_spawner: PickupSpawner = $Arena/PickupsContainer
 @onready var tanks_container: Node2D = $Arena/TanksContainer
 @onready var bullets_container: Node2D = $Arena/BulletsContainer
 @onready var fx_manager: FXManager = $Arena/FXContainer
@@ -68,6 +72,7 @@ func _ready() -> void:
 	next_round_timer.timeout.connect(_on_next_round_timeout)
 
 	_connect_menu_signals()
+	pickup_spawner.pickup_collected.connect(_on_pickup_collected)
 	return_to_title()
 
 
@@ -153,6 +158,7 @@ func return_to_title() -> void:
 	_set_vignette_danger(0.0)
 	round_delay_timer.stop()
 	next_round_timer.stop()
+	pickup_spawner.stop_and_clear()
 	_clear_children(tanks_container)
 	_clear_children(bullets_container)
 	fx_manager.clear_all()
@@ -164,14 +170,44 @@ func return_to_title() -> void:
 	hud.set_visible_for_match(false)
 	menu_overlay.hide_all()
 	_set_state(GameState.TITLE)
-	title_cover.show_cover(target_score)
+	title_cover.show_cover(target_score, map_size_preset)
 	pause_changed.emit(false)
 
 
+## Applies cover map size selection to MazeGenerator dimensions.
+func apply_map_size_preset(preset: StringName) -> void:
+	map_size_preset = preset
+	if not is_instance_valid(maze_generator):
+		return
+	match preset:
+		&"small":
+			maze_generator.randomize_dimensions = false
+			maze_generator.default_cols = 8
+			maze_generator.default_rows = 6
+		&"medium":
+			maze_generator.randomize_dimensions = false
+			maze_generator.default_cols = 10
+			maze_generator.default_rows = 7
+		&"large":
+			maze_generator.randomize_dimensions = false
+			maze_generator.default_cols = 12
+			maze_generator.default_rows = 8
+		_:
+			map_size_preset = &"random"
+			maze_generator.randomize_dimensions = true
+			maze_generator.min_cols = GameConfig.MIN_MAZE_COLS
+			maze_generator.max_cols = GameConfig.MAX_MAZE_COLS
+			maze_generator.min_rows = GameConfig.MIN_MAZE_ROWS
+			maze_generator.max_rows = GameConfig.MAX_MAZE_ROWS
+
+
 ## Starts a fresh match to target_score wins.
-func start_new_match(p_target_score: int = -1) -> void:
+func start_new_match(p_target_score: int = -1, p_map_size: StringName = &"") -> void:
 	if p_target_score > 0:
 		target_score = clampi(p_target_score, 1, 15)
+	if p_map_size != &"":
+		map_size_preset = p_map_size
+	apply_map_size_preset(map_size_preset)
 	get_tree().paused = false
 	_reset_spectator_mode()
 	_reset_hitstop()
@@ -215,6 +251,7 @@ func start_next_round() -> void:
 
 	_clear_children(tanks_container)
 	_clear_children(bullets_container)
+	pickup_spawner.stop_and_clear()
 	fx_manager.clear_all()
 	_reset_camera_shake()
 	_player_tank = null
@@ -226,9 +263,11 @@ func start_next_round() -> void:
 	hud.update_scores(scores, target_score)
 
 	_play_round_transition()
+	apply_map_size_preset(map_size_preset)
 	maze_generator.generate()
 	maze_generator.fit_camera(camera, Vector2(1280.0, 720.0), GameConfig.HUD_TOP_BAR_HEIGHT)
 	var spawns: Array[Dictionary] = _spawn_combatants()
+	pickup_spawner.start_round(maze_generator, tanks_container)
 
 	var slot_colors: Array[Color] = []
 	for slot: Dictionary in GameConfig.TANK_SLOTS:
@@ -276,6 +315,9 @@ func _spawn_combatants() -> Array[Dictionary]:
 		tanks_container.add_child(tank)
 		tank.set_faction_visual(slot["color"], str(slot["texture"]))
 		tank.fired.connect(_on_any_tank_fired.bind(tank))
+		tank.laser_fired.connect(_on_any_tank_laser_fired.bind(tank))
+		tank.equipment_changed.connect(_on_any_tank_equipment_changed.bind(tank))
+		tank.shield_broken.connect(_on_any_tank_shield_broken.bind(tank))
 		tank.track_stamped.connect(_on_tank_track_stamped)
 		tank.tank_destroyed.connect(_on_any_tank_destroyed)
 
@@ -420,6 +462,77 @@ func _on_any_tank_fired(bullet: Bullet, safe_spawn_pos: Vector2, tank: Tank) -> 
 	if is_instance_valid(bullet):
 		bullet.bounced.connect(_on_bullet_bounced)
 		bullet.timed_out.connect(_on_bullet_timed_out)
+		if bullet.projectile_kind == &"frag":
+			bullet.frag_detonated.connect(_on_frag_detonated)
+
+
+func _on_any_tank_laser_fired(beam_points: PackedVector2Array, bounce_points: Array, safe_spawn_pos: Vector2, tank: Tank) -> void:
+	if is_instance_valid(tank) and is_instance_valid(fx_manager):
+		fx_manager.spawn_muzzle_flash(safe_spawn_pos, tank.rotation)
+		fx_manager.spawn_laser_beam(beam_points, tank.team_color, bounce_points)
+		if tank.tank_id == 0:
+			add_camera_shake(3.2)
+	SfxManager.play_laser_fire()
+
+
+func _on_frag_detonated(world_pos: Vector2, normal: Vector2, owner_ref: Node2D, p_owner_id: int, tint: Color) -> void:
+	if is_instance_valid(fx_manager):
+		fx_manager.spawn_frag_burst(world_pos)
+	SfxManager.play_frag_burst()
+	var close_or_player: bool = _is_near_or_by_player(world_pos, p_owner_id)
+	add_camera_shake(2.8 if close_or_player else 0.9)
+
+	if bullet_scene == null or not is_instance_valid(bullets_container):
+		return
+	var spawn_origin: Vector2 = world_pos + (normal.normalized() * 5.0 if normal.length_squared() > 0.01 else Vector2.ZERO)
+	var base_ang: float = normal.angle() if normal.length_squared() > 0.01 else 0.0
+	var count: int = maxi(1, frag_shrapnel_count)
+	for i: int in range(count):
+		var shrapnel: Bullet = bullet_scene.instantiate() as Bullet
+		if shrapnel == null:
+			continue
+		var dir: Vector2 = Vector2.RIGHT.rotated(base_ang + (TAU * float(i)) / float(count))
+		shrapnel.configure_variant(&"shrapnel")
+		bullets_container.add_child(shrapnel)
+		shrapnel.global_position = spawn_origin
+		shrapnel.setup(dir, owner_ref, 410.0, tint)
+		shrapnel.owner_id = p_owner_id
+		shrapnel.bounced.connect(_on_bullet_bounced)
+		shrapnel.timed_out.connect(_on_bullet_timed_out)
+
+
+func _on_any_tank_shield_broken(world_pos: Vector2, tank: Tank) -> void:
+	if is_instance_valid(fx_manager):
+		fx_manager.spawn_shield_break(world_pos)
+	SfxManager.play_shield_break()
+	var actor_id: int = tank.tank_id if is_instance_valid(tank) else -1
+	if _is_near_or_by_player(world_pos, actor_id):
+		add_camera_shake(3.5)
+
+
+func _on_any_tank_equipment_changed(weapon_type: StringName, has_shield: bool, tank: Tank) -> void:
+	if not is_instance_valid(tank):
+		return
+	hud.set_tank_shield(tank.tank_id, has_shield)
+	if tank.tank_id == 0:
+		hud.update_player_equipment(weapon_type, has_shield)
+
+
+func _on_pickup_collected(_collector: Tank, pickup_type: StringName, world_pos: Vector2) -> void:
+	SfxManager.play_pickup()
+	if is_instance_valid(fx_manager):
+		var def: Dictionary = GameConfig.PICKUP_DEFS.get(pickup_type, {}) as Dictionary
+		var col: Color = def.get("color", Color("#38BDF8")) as Color
+		var label_txt: String = "+" + str(def.get("label", "道具"))
+		fx_manager.spawn_pickup_fx(world_pos, col, label_txt)
+
+
+func _is_near_or_by_player(world_pos: Vector2, actor_id: int, excluding: Tank = null) -> bool:
+	if actor_id == 0:
+		return true
+	if is_instance_valid(_player_tank) and _player_tank.is_alive and _player_tank != excluding:
+		return world_pos.distance_to(_player_tank.global_position) < close_explosion_radius
+	return false
 
 
 func _on_bullet_bounced(hit_position: Vector2, normal: Vector2) -> void:
@@ -446,13 +559,8 @@ func _on_any_tank_destroyed(destroyed_tank: Tank) -> void:
 	var alive: Array[Tank] = _get_surviving_tanks(destroyed_tank)
 	SfxManager.play_explode()
 
-	var is_player_victim: bool = destroyed_tank.tank_id == 0
-	var is_player_kill: bool = destroyed_tank.last_killer_id == 0
-	var is_near_player: bool = false
-	if not is_player_victim and is_instance_valid(_player_tank) and _player_tank.is_alive and _player_tank != destroyed_tank:
-		is_near_player = destroyed_tank.global_position.distance_to(_player_tank.global_position) < close_explosion_radius
-
-	if is_player_victim or is_player_kill or is_near_player:
+	var is_player_involved: bool = destroyed_tank.tank_id == 0 or _is_near_or_by_player(destroyed_tank.global_position, destroyed_tank.last_killer_id, destroyed_tank)
+	if is_player_involved:
 		add_camera_shake(shake_explosion_strength)
 		if current_state == GameState.PLAYING:
 			_trigger_hitstop(hitstop_kill_duration * (1.25 if alive.size() <= 1 else 1.0))

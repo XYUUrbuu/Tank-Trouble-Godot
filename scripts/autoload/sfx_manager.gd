@@ -88,6 +88,12 @@ func _synthesize_sfx(sfx_name: StringName) -> AudioStreamWAV:
 			return _synth_radar_ping()
 		&"match_start":
 			return _synth_match_start()
+		&"laser_fire":
+			return _synth_laser_fire()
+		&"frag_burst":
+			return _synth_frag_burst()
+		&"shield_break":
+			return _synth_shield_break()
 		_:
 			return _synth_bounce()
 
@@ -269,6 +275,64 @@ func _synth_match_start() -> AudioStreamWAV:
 	return _synth_arpeggio([440.0, 554.37, 659.25, 880.0], 0.055, 0.115, 0.28)
 
 
+func _synth_laser_fire() -> AudioStreamWAV:
+	var duration: float = 0.22
+	var count: int = int(round(duration * float(MIX_RATE)))
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	var phase: float = 0.0
+	var dt: float = 1.0 / float(MIX_RATE)
+	for i: int in range(count):
+		var t: float = float(i) * dt
+		var frac: float = clampf(t / duration, 0.0, 1.0)
+		var freq: float = lerpf(1800.0, 280.0, pow(frac, 0.55))
+		phase += TAU * freq * dt
+		var env: float = minf(t / 0.004, 1.0) * exp(-10.5 * t)
+		var wave: float = sin(phase) * 0.68 + sin(phase * 2.02) * 0.22 + sin(phase * 3.0) * 0.10
+		samples[i] = tanh(wave * 1.15) * env * 0.78
+	return _encode_wav(samples)
+
+
+func _synth_frag_burst() -> AudioStreamWAV:
+	var duration: float = 0.18
+	var count: int = int(round(duration * float(MIX_RATE)))
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	var phase: float = 0.0
+	var lp: float = 0.0
+	var dt: float = 1.0 / float(MIX_RATE)
+	for i: int in range(count):
+		var t: float = float(i) * dt
+		var freq: float = 95.0 + 260.0 * exp(-28.0 * t)
+		phase += TAU * freq * dt
+		var punch: float = sin(phase) * exp(-18.0 * t)
+		var raw: float = _rng.randf_range(-1.0, 1.0)
+		lp = lerpf(lp, raw, 0.42)
+		var crackle: float = (raw * 0.45 + lp * 0.55) * exp(-22.0 * t)
+		samples[i] = tanh((punch * 0.55 + crackle * 0.65) * 1.25) * 0.80
+	return _encode_wav(samples)
+
+
+func _synth_shield_break() -> AudioStreamWAV:
+	var duration: float = 0.20
+	var count: int = int(round(duration * float(MIX_RATE)))
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	var p1: float = 0.0
+	var p2: float = 0.0
+	var dt: float = 1.0 / float(MIX_RATE)
+	for i: int in range(count):
+		var t: float = float(i) * dt
+		var f1: float = lerpf(1560.0, 720.0, clampf(t / duration, 0.0, 1.0))
+		var f2: float = lerpf(2180.0, 960.0, clampf(t / duration, 0.0, 1.0))
+		p1 += TAU * f1 * dt
+		p2 += TAU * f2 * dt
+		var env: float = minf(t / 0.003, 1.0) * exp(-14.0 * t)
+		var raw_noise: float = _rng.randf_range(-1.0, 1.0) * exp(-42.0 * t) * 0.28
+		samples[i] = ((sin(p1) * 0.55 + sin(p2) * 0.45) * env + raw_noise) * 0.76
+	return _encode_wav(samples)
+
+
 func _synth_arpeggio(notes: Array[float], note_dur: float, last_dur: float, total_dur: float) -> AudioStreamWAV:
 	var count: int = int(round(total_dur * float(MIX_RATE)))
 	var samples := PackedFloat32Array()
@@ -412,6 +476,18 @@ func play_radar_ping() -> bool:
 
 func play_match_start() -> bool:
 	return play_sfx(&"match_start", -3.0, 1.0, 1.0, 0.0)
+
+
+func play_laser_fire() -> bool:
+	return play_sfx(&"laser_fire", -1.5, 0.96, 1.05, 0.0)
+
+
+func play_frag_burst() -> bool:
+	return play_sfx(&"frag_burst", -1.0, 0.94, 1.06, 0.0)
+
+
+func play_shield_break() -> bool:
+	return play_sfx(&"shield_break", -1.5, 0.96, 1.04, 0.0)
 
 
 func set_muted(muted: bool) -> void:

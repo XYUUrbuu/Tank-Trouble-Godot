@@ -8,6 +8,7 @@ extends Control
 @onready var round_label: Label = $TopBar/Margin/BarHBox/CenterInfo/RoundLabel
 @onready var ammo_icons: HBoxContainer = $TopBar/Margin/BarHBox/CenterInfo/AmmoIcons
 @onready var ammo_label: Label = $TopBar/Margin/BarHBox/CenterInfo/AmmoLabel
+@onready var equip_label: Label = $TopBar/Margin/BarHBox/CenterInfo/EquipLabel
 @onready var countdown_banner: PanelContainer = $CountdownBanner
 @onready var countdown_label: Label = $CountdownBanner/CountdownMargin/CountdownLabel
 @onready var round_result_banner: PanelContainer = $RoundResultBanner
@@ -26,6 +27,7 @@ var _ammo_icon_nodes: Array[Control] = []
 var _last_ammo_remaining: int = 5
 var _spectator_style: StyleBoxFlat = null
 var _last_spectator_ff: int = -1
+var _shielded_tanks: Dictionary = {}
 
 
 func _ready() -> void:
@@ -260,8 +262,9 @@ func _animate_score_gain(tank_id: int, lbl: Label) -> void:
 				var btw: Tween = card.create_tween()
 				btw.tween_interval(0.45)
 				btw.tween_callback(func() -> void:
-					st.border_color = Color("#343E4F")
-					st.set_border_width_all(1)
+					var shielded: bool = bool(_shielded_tanks.get(tank_id, false))
+					st.border_color = Color("#38BDF8") if shielded else Color("#343E4F")
+					st.set_border_width_all(2 if shielded else 1)
 				)
 
 
@@ -281,14 +284,53 @@ func set_tank_alive(tank_id: int, alive: bool) -> void:
 
 
 func reset_all_alive() -> void:
+	_shielded_tanks.clear()
 	for key: Variant in _card_nodes.keys():
 		var card: PanelContainer = _card_nodes[key] as PanelContainer
 		if is_instance_valid(card):
 			card.modulate.a = 1.0
+	for key: Variant in _card_styles.keys():
+		var st: StyleBoxFlat = _card_styles[key] as StyleBoxFlat
+		if st != null:
+			st.border_color = Color("#343E4F")
+			st.set_border_width_all(1)
 	for key: Variant in _out_badges.keys():
 		var badge: Control = _out_badges[key] as Control
 		if is_instance_valid(badge):
 			badge.visible = false
+	update_player_equipment(&"", false)
+
+
+func set_tank_shield(tank_id: int, active: bool) -> void:
+	_shielded_tanks[tank_id] = active
+	if _card_styles.has(tank_id):
+		var st: StyleBoxFlat = _card_styles[tank_id] as StyleBoxFlat
+		if st != null:
+			st.border_color = Color("#38BDF8") if active else Color("#343E4F")
+			st.set_border_width_all(2 if active else 1)
+
+
+func update_player_equipment(weapon_type: StringName, has_shield: bool) -> void:
+	if not is_instance_valid(equip_label):
+		return
+	var parts: Array[String] = []
+	var col: Color = Color("#38BDF8")
+	if weapon_type == &"laser":
+		parts.append("激光束 [就绪]")
+		col = Color("#FF4D79")
+	elif weapon_type == &"frag":
+		parts.append("破片弹 [就绪]")
+		col = Color("#FFB74D")
+	if has_shield:
+		parts.append("护盾")
+		if weapon_type == &"":
+			col = Color("#5CE1FF")
+	if parts.is_empty():
+		equip_label.visible = false
+	else:
+		equip_label.visible = true
+		equip_label.text = " · ".join(parts)
+		equip_label.add_theme_color_override("font_color", col)
 
 
 func update_player_ammo(remaining: int, maximum: int) -> void:

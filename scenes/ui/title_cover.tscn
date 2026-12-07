@@ -130,7 +130,7 @@ mouse_filter = 2
 custom_minimum_size = Vector2(920, 0)
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 18
+theme_override_constants/separation = 14
 alignment = 1
 
 [node name="BrandBox" type="VBoxContainer" parent="HeroParallaxRoot/HeroCenter/MainColumn"]
@@ -196,7 +196,7 @@ theme_override_constants/margin_bottom = 16
 
 [node name="VBox" type="VBoxContainer" parent="HeroParallaxRoot/HeroCenter/MainColumn/ConsolePanel/Margin"]
 layout_mode = 2
-theme_override_constants/separation = 14
+theme_override_constants/separation = 10
 
 [node name="ScoreRow" type="HBoxContainer" parent="HeroParallaxRoot/HeroCenter/MainColumn/ConsolePanel/Margin/VBox"]
 layout_mode = 2
@@ -236,6 +236,21 @@ custom_minimum_size = Vector2(38, 34)
 layout_mode = 2
 theme_override_font_sizes/font_size = 18
 text = "+"
+
+[node name="MapSizeRow" type="HBoxContainer" parent="HeroParallaxRoot/HeroCenter/MainColumn/ConsolePanel/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="MapSizeTitle" type="Label" parent="HeroParallaxRoot/HeroCenter/MainColumn/ConsolePanel/Margin/VBox/MapSizeRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.796078, 0.835294, 0.882353, 1)
+theme_override_font_sizes/font_size = 15
+text = "地图尺寸："
+
+[node name="MapSizePresetsBox" type="HBoxContainer" parent="HeroParallaxRoot/HeroCenter/MainColumn/ConsolePanel/Margin/VBox/MapSizeRow"]
+layout_mode = 2
+theme_override_constants/separation = 6
 
 [node name="ActionRow" type="HBoxContainer" parent="HeroParallaxRoot/HeroCenter/MainColumn/ConsolePanel/Margin/VBox"]
 layout_mode = 2
