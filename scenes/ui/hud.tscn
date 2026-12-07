@@ -16,7 +16,7 @@ script = ExtResource("1_hud_script")
 layout_mode = 1
 anchors_preset = 10
 anchor_right = 1.0
-offset_bottom = 68.0
+offset_bottom = 58.0
 grow_horizontal = 2
 mouse_filter = 2
 
@@ -26,12 +26,12 @@ mouse_filter = 2
 theme_override_constants/margin_left = 14
 theme_override_constants/margin_top = 6
 theme_override_constants/margin_right = 14
-theme_override_constants/margin_bottom = 6
+theme_override_constants/margin_bottom = 2
 
 [node name="BarHBox" type="HBoxContainer" parent="TopBar/Margin"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 16
+theme_override_constants/separation = 12
 alignment = 1
 
 [node name="LeftCards" type="HBoxContainer" parent="TopBar/Margin/BarHBox"]
@@ -40,39 +40,44 @@ size_flags_horizontal = 3
 mouse_filter = 2
 theme_override_constants/separation = 10
 
-[node name="CenterInfo" type="VBoxContainer" parent="TopBar/Margin/BarHBox"]
-custom_minimum_size = Vector2(276, 0)
+[node name="CenterCard" type="PanelContainer" parent="TopBar/Margin/BarHBox"]
+custom_minimum_size = Vector2(268, 44)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+
+[node name="CenterInfo" type="VBoxContainer" parent="TopBar/Margin/BarHBox/CenterCard"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 2
 alignment = 1
 
-[node name="RoundLabel" type="Label" parent="TopBar/Margin/BarHBox/CenterInfo"]
+[node name="RoundLabel" type="Label" parent="TopBar/Margin/BarHBox/CenterCard/CenterInfo"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.941176, 0.956863, 0.976471, 1)
-theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.96, 0.98, 1, 1)
+theme_override_font_sizes/font_size = 12
 text = "第 1 回合  ·  先得 5 分胜"
 horizontal_alignment = 1
 
-[node name="AmmoIcons" type="HBoxContainer" parent="TopBar/Margin/BarHBox/CenterInfo"]
+[node name="AmmoIcons" type="HBoxContainer" parent="TopBar/Margin/BarHBox/CenterCard/CenterInfo"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 5
 alignment = 1
 
-[node name="AmmoLabel" type="Label" parent="TopBar/Margin/BarHBox/CenterInfo"]
+[node name="AmmoLabel" type="Label" parent="TopBar/Margin/BarHBox/CenterCard/CenterInfo"]
 visible = false
 layout_mode = 2
 theme_override_colors/font_color = Color(0.556863, 0.772549, 0.992157, 1)
-theme_override_font_sizes/font_size = 12
+theme_override_font_sizes/font_size = 11
 text = "弹匣: 5 / 5"
 horizontal_alignment = 1
 
-[node name="EquipLabel" type="Label" parent="TopBar/Margin/BarHBox/CenterInfo"]
+[node name="EquipLabel" type="Label" parent="TopBar/Margin/BarHBox/CenterCard/CenterInfo"]
 visible = false
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.45, 0.55, 1)
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 10
 text = "激光束 [就绪]"
 horizontal_alignment = 1
 
@@ -90,9 +95,9 @@ anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
 offset_left = -165.0
-offset_top = 78.0
+offset_top = 64.0
 offset_right = 165.0
-offset_bottom = 116.0
+offset_bottom = 100.0
 grow_horizontal = 2
 mouse_filter = 2
 
@@ -194,13 +199,18 @@ anchors_preset = 12
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_top = -28.0
-offset_bottom = -6.0
+offset_top = -24.0
+offset_bottom = -4.0
 grow_horizontal = 2
 grow_vertical = 0
 mouse_filter = 2
-theme_override_colors/font_color = Color(0.75, 0.8, 0.87, 0.85)
-theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.95, 0.97, 1, 0.92)
+theme_override_colors/font_outline_color = Color(0.03, 0.05, 0.09, 0.88)
+theme_override_colors/font_shadow_color = Color(0.02, 0.04, 0.08, 0.9)
+theme_override_constants/outline_size = 3
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 1
+theme_override_font_sizes/font_size = 11
 text = "WASD / 方向键: 移动转向  ·  Space / J / Enter: 开火  ·  Esc / P: 暂停  ·  R: 换图"
 horizontal_alignment = 1
 vertical_alignment = 1

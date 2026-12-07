@@ -1,7 +1,7 @@
 extends Node
 ## Main match orchestrator: TITLE (interactive TitleCover) -> PLAYING -> ROUND_OVER -> MATCH_OVER.
 
-enum GameState { TITLE, PLAYING, ROUND_OVER, MATCH_OVER }
+enum GameState { TITLE = 0, PLAYING = 1, ROUND_OVER = 2, MATCH_OVER = 3, MAP_SELECT = 4 }
 
 signal state_changed(new_state: GameState)
 signal scores_changed(scores: Dictionary)
@@ -61,6 +61,7 @@ var _countdown_tick_bucket: int = -1
 @onready var hud: HUD = $CanvasLayer/HUD
 @onready var transition_rect: ColorRect = $CanvasLayer/TransitionRect
 @onready var menu_overlay: MenuOverlay = $CanvasLayer/MenuOverlay
+@onready var map_select_screen: MapSelectScreen = $CanvasLayer/MapSelectScreen
 @onready var title_cover: TitleCover = $CanvasLayer/TitleCover
 
 
@@ -133,7 +134,10 @@ func _process(delta: float) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause"):
-		if current_state == GameState.PLAYING or current_state == GameState.ROUND_OVER:
+		if current_state == GameState.MAP_SELECT:
+			return_to_title()
+			get_viewport().set_input_as_handled()
+		elif current_state == GameState.PLAYING or current_state == GameState.ROUND_OVER:
 			toggle_pause()
 			get_viewport().set_input_as_handled()
 	elif event.is_action_pressed("restart"):
@@ -143,7 +147,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _connect_menu_signals() -> void:
-	title_cover.start_match_requested.connect(start_new_match)
+	title_cover.map_select_requested.connect(open_map_select)
+	title_cover.quick_start_requested.connect(_on_quick_start_requested)
+	map_select_screen.back_requested.connect(return_to_title)
+	map_select_screen.start_match_requested.connect(start_new_match)
 	menu_overlay.resume_requested.connect(func() -> void:
 		if get_tree().paused:
 			toggle_pause()
@@ -153,7 +160,29 @@ func _connect_menu_signals() -> void:
 	menu_overlay.return_to_title_requested.connect(return_to_title)
 
 
-## Returns to the high-tech interactive title cover with the gameplay arena hidden.
+func _on_quick_start_requested() -> void:
+	start_new_match(target_score, map_size_preset, ai_difficulty, &"random")
+
+
+## Opens the standalone full-screen map theme selector between TITLE and PLAYING.
+func open_map_select() -> void:
+	get_tree().paused = false
+	_reset_spectator_mode()
+	_reset_hitstop()
+	_set_vignette_danger(0.0)
+	_set_vignette_ambient_color(Color(0.04, 0.06, 0.10, 1.0))
+	round_delay_timer.stop()
+	next_round_timer.stop()
+	arena.visible = false
+	hud.set_visible_for_match(false)
+	menu_overlay.hide_all()
+	title_cover.hide_cover()
+	_set_state(GameState.MAP_SELECT)
+	map_select_screen.show_screen(target_score, map_size_preset, ai_difficulty, map_theme_preset)
+	pause_changed.emit(false)
+
+
+## Returns to the full-art title cover with the gameplay arena and map selector hidden.
 func return_to_title() -> void:
 	get_tree().paused = false
 	_reset_spectator_mode()
@@ -173,8 +202,9 @@ func return_to_title() -> void:
 	hud.hide_round_result()
 	hud.set_visible_for_match(false)
 	menu_overlay.hide_all()
+	map_select_screen.hide_screen()
 	_set_state(GameState.TITLE)
-	title_cover.show_cover(target_score, map_size_preset, ai_difficulty, map_theme_preset)
+	title_cover.show_cover()
 	pause_changed.emit(false)
 
 
@@ -253,6 +283,7 @@ func start_new_match(
 	scores = {0: 0, 1: 0, 2: 0, 3: 0}
 	round_number = 0
 	title_cover.hide_cover()
+	map_select_screen.hide_screen()
 	menu_overlay.hide_all()
 	arena.visible = true
 	hud.set_visible_for_match(true)

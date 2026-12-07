@@ -214,62 +214,26 @@ func _build_floor_visuals() -> void:
 	var width: float = float(cols) * cell_size
 	var height: float = float(rows) * cell_size
 
-	MapThemeRenderer.build_backdrop(self, get_outer_bounds_rect(), map_theme, _theme_def, _theme_seed)
+	var backdrop: Node2D = MapThemeRenderer.build_scenic_background(self, get_outer_bounds_rect(), map_theme, _theme_def)
+	var has_hd_bg: bool = backdrop.get_node_or_null("ThemeBgSprite") != null
+
 	if enable_board_frame:
 		_build_board_frame()
 
-	var use_classic_sprites: bool = bool(_theme_def.get("use_classic_sprites", map_theme == &"classic"))
-	if not use_classic_sprites:
-		var floor_base := Polygon2D.new()
-		floor_base.name = "FloorBase"
-		floor_base.z_index = -3
-		floor_base.color = _theme_def.get("floor_color", GameConfig.COLOR_FLOOR) as Color
-		floor_base.polygon = _make_rect_polygon(Rect2(_origin, Vector2(width, height)))
-		add_child(floor_base)
-		MapThemeRenderer.build_floor_motifs(self, _origin, cols, rows, cell_size, map_theme, _theme_def, _theme_seed)
+	if has_hd_bg:
+		if show_grid_lines:
+			MapThemeRenderer.build_subtle_grid(self, _origin, cols, rows, cell_size, _theme_def, 0.10)
 		return
 
-	if use_sprite_art and _tex_floor != null:
-		var floor_sprite := Sprite2D.new()
-		floor_sprite.name = "FloorSprite"
-		floor_sprite.texture = _tex_floor
-		floor_sprite.centered = false
-		floor_sprite.position = _origin
-		floor_sprite.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
-		floor_sprite.region_enabled = true
-		floor_sprite.region_rect = Rect2(0.0, 0.0, width, height)
-		floor_sprite.z_index = -3
-		add_child(floor_sprite)
-	else:
-		var floor_poly := Polygon2D.new()
-		floor_poly.name = "FloorWhitebox"
-		floor_poly.z_index = -3
-		floor_poly.color = GameConfig.COLOR_FLOOR
-		floor_poly.polygon = _make_rect_polygon(Rect2(_origin, Vector2(width, height)))
-		add_child(floor_poly)
-
-		if show_grid_lines:
-			var grid_root := Node2D.new()
-			grid_root.name = "GridLines"
-			grid_root.z_index = -2
-			add_child(grid_root)
-			for x: int in range(1, cols):
-				var lx: float = _origin.x + float(x) * cell_size
-				var v_line := Line2D.new()
-				v_line.width = 1.0
-				v_line.default_color = GameConfig.COLOR_GRID_LINE
-				v_line.points = PackedVector2Array([Vector2(lx, _origin.y), Vector2(lx, _origin.y + height)])
-				grid_root.add_child(v_line)
-			for y: int in range(1, rows):
-				var ly: float = _origin.y + float(y) * cell_size
-				var h_line := Line2D.new()
-				h_line.width = 1.0
-				h_line.default_color = GameConfig.COLOR_GRID_LINE
-				h_line.points = PackedVector2Array([Vector2(_origin.x, ly), Vector2(_origin.x + width, ly)])
-				grid_root.add_child(h_line)
-
-	if enable_floor_variation:
-		_build_floor_variation()
+	# Fallback when theme PNG background is unavailable
+	var floor_poly := Polygon2D.new()
+	floor_poly.name = "FloorWhitebox"
+	floor_poly.z_index = -3
+	floor_poly.color = _theme_def.get("floor_color", GameConfig.COLOR_FLOOR) as Color
+	floor_poly.polygon = _make_rect_polygon(Rect2(_origin, Vector2(width, height)))
+	add_child(floor_poly)
+	if show_grid_lines:
+		MapThemeRenderer.build_subtle_grid(self, _origin, cols, rows, cell_size, _theme_def, 0.14)
 
 
 func _build_board_frame() -> void:
@@ -278,41 +242,32 @@ func _build_board_frame() -> void:
 	frame.name = "BoardFrame"
 	add_child(frame)
 
-	var bezel_rect: Rect2 = outer.grow(6.0)
-	for shadow_spec: Dictionary in [
-		{"offset": Vector2(12.0, 18.0), "alpha": 0.16},
-		{"offset": Vector2(6.0, 10.0), "alpha": 0.36},
-	]:
-		var s_poly := Polygon2D.new()
-		s_poly.z_index = -5
-		s_poly.color = Color(0.03, 0.04, 0.07, float(shadow_spec["alpha"]))
-		var off: Vector2 = shadow_spec["offset"]
-		s_poly.polygon = _make_rect_polygon(Rect2(bezel_rect.position + off, bezel_rect.size))
-		frame.add_child(s_poly)
+	# Hollow perimeter strokes ONLY (never an opaque filled rect that would cover ThemeBgSprite)
+	var bezel_rect: Rect2 = outer.grow(2.0)
+	var pts := PackedVector2Array([
+		bezel_rect.position,
+		Vector2(bezel_rect.end.x, bezel_rect.position.y),
+		bezel_rect.end,
+		Vector2(bezel_rect.position.x, bezel_rect.end.y),
+	])
 
-	var bezel := Polygon2D.new()
-	bezel.z_index = -4
-	bezel.color = _theme_def.get("bezel_color", Color("#151A22")) as Color
-	bezel.polygon = _make_rect_polygon(bezel_rect)
-	frame.add_child(bezel)
+	var outer_shadow := Line2D.new()
+	outer_shadow.name = "PerimeterShadow"
+	outer_shadow.z_index = -2
+	outer_shadow.closed = true
+	outer_shadow.width = 6.0
+	outer_shadow.default_color = Color(0.03, 0.05, 0.09, 0.34)
+	outer_shadow.points = pts
+	frame.add_child(outer_shadow)
 
 	var rim := Line2D.new()
-	rim.z_index = -4
-	rim.width = 2.0 if map_theme != &"classic" else 1.5
-	rim.default_color = _theme_def.get("bezel_rim", Color("#4D596C")) as Color
-	if map_theme == &"new_year" or map_theme == &"dragon_boat" or map_theme == &"west_lake":
-		rim.closed = true
-		rim.points = PackedVector2Array([
-			bezel_rect.position + Vector2(1.0, 1.0),
-			Vector2(bezel_rect.end.x - 1.0, bezel_rect.position.y + 1.0),
-			bezel_rect.end - Vector2(1.0, 1.0),
-			Vector2(bezel_rect.position.x + 1.0, bezel_rect.end.y - 1.0),
-		])
-	else:
-		rim.points = PackedVector2Array([
-			bezel_rect.position + Vector2(0.0, 1.0),
-			Vector2(bezel_rect.end.x, bezel_rect.position.y + 1.0),
-		])
+	rim.name = "PerimeterRim"
+	rim.z_index = -2
+	rim.closed = true
+	rim.width = 1.8
+	var rim_col: Color = _theme_def.get("bezel_rim", Color("#4D596C")) as Color
+	rim.default_color = Color(rim_col.r, rim_col.g, rim_col.b, 0.65)
+	rim.points = pts
 	frame.add_child(rim)
 
 
@@ -656,23 +611,25 @@ func get_open_edge_count() -> int:
 	return open_count
 
 
-## Fits Camera2D zoom and offset so the full maze fits comfortably beneath the top HUD bar.
+## Fits Camera2D zoom and offset so the maze sits inside the theme PNG's central safe area
+## with generous border margins exposing the surrounding lanterns, trees, dragon boats, lake, and clouds.
 func fit_camera(
 	camera: Camera2D,
 	viewport_size: Vector2 = Vector2(1280.0, 720.0),
-	top_hud_margin: float = 68.0,
-	padding: float = 20.0
+	top_hud_margin: float = 58.0,
+	padding: float = 56.0
 ) -> void:
 	if camera == null:
 		return
 	var total := Vector2(float(cols) * cell_size + wall_thickness, float(rows) * cell_size + wall_thickness)
 	var avail := Vector2(
 		maxf(100.0, viewport_size.x - padding * 2.0),
-		maxf(100.0, viewport_size.y - top_hud_margin - padding * 1.5)
+		maxf(100.0, viewport_size.y - top_hud_margin - padding * 2.0)
 	)
-	var z: float = minf(minf(avail.x / total.x, avail.y / total.y), 1.05)
+	var z: float = minf(minf(avail.x / total.x, avail.y / total.y), 1.02)
 	camera.zoom = Vector2(z, z)
-	camera.position = Vector2(0.0, -top_hud_margin * 0.5 / z)
+	camera.position = Vector2(0.0, -(top_hud_margin - 12.0) * 0.5 / z)
+	MapThemeRenderer.ensure_backdrop_covers_camera(self, camera, viewport_size, 24.0)
 
 
 ## Selects well-separated spawn cells with minimum Manhattan distance and open-corridor facing.

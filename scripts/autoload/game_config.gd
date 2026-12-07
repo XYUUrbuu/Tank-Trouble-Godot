@@ -22,7 +22,7 @@ const MIN_MAZE_COLS: int = 8
 const MAX_MAZE_COLS: int = 12
 const MIN_MAZE_ROWS: int = 6
 const MAX_MAZE_ROWS: int = 8
-const HUD_TOP_BAR_HEIGHT: float = 68.0
+const HUD_TOP_BAR_HEIGHT: float = 58.0
 
 # Visual palette
 const COLOR_BACKGROUND: Color = Color("#232A35")
@@ -35,6 +35,7 @@ const COLOR_GREEN: Color = Color("#2EB872")
 const COLOR_YELLOW: Color = Color("#F5A623")
 
 # Imported PNG asset paths (res://)
+const TEXTURE_COVER_BG: String = "res://assets/art/ui/cover_bg.png"
 const TEXTURE_FLOOR: String = "res://assets/art/map/floor_tile.png"
 const TEXTURE_WALL_H: String = "res://assets/art/map/wall_horizontal.png"
 const TEXTURE_WALL_V: String = "res://assets/art/map/wall_vertical.png"
@@ -95,7 +96,7 @@ const MAP_THEME_DEFS: Dictionary = {
 		"bezel_rim": Color("#4D596C"),
 		"floor_color": Color("#F0F2F5"),
 		"floor_alt": Color("#E4E8EE"),
-		"grid_color": Color("#D5DBE3"),
+		"grid_color": Color("#475569"),
 		"wall_color": Color("#3A414C"),
 		"wall_dark": Color("#22272F"),
 		"wall_highlight": Color("#5D6878"),
@@ -106,6 +107,9 @@ const MAP_THEME_DEFS: Dictionary = {
 		"track_color": Color(0.14, 0.17, 0.22, 0.20),
 		"vignette_color": Color(0.04, 0.06, 0.10, 1.0),
 		"showcase_bg": Color("#090E18"),
+		"bg_texture": "res://assets/art/themes/theme_classic.png",
+		"safe_area": Vector2(0.76, 0.72),
+		"tag": "经典",
 		"use_classic_sprites": true,
 	},
 	&"new_year": {
@@ -121,9 +125,9 @@ const MAP_THEME_DEFS: Dictionary = {
 		"bezel_rim": Color("#F4C857"),
 		"floor_color": Color("#F7EFE1"),
 		"floor_alt": Color("#EFE2CC"),
-		"grid_color": Color("#DECBA8"),
+		"grid_color": Color("#8B5E34"),
 		"wall_color": Color("#A81C26"),
-		"wall_dark": Color("#610D14"),
+		"wall_dark": Color("#560A10"),
 		"wall_highlight": Color("#DA3E44"),
 		"wall_trim": Color("#F5C852"),
 		"corner_color": Color("#7E121B"),
@@ -132,6 +136,9 @@ const MAP_THEME_DEFS: Dictionary = {
 		"track_color": Color(0.36, 0.23, 0.14, 0.18),
 		"vignette_color": Color(0.18, 0.03, 0.04, 1.0),
 		"showcase_bg": Color("#2B0C12"),
+		"bg_texture": "res://assets/art/themes/theme_new_year.png",
+		"safe_area": Vector2(0.78, 0.72),
+		"tag": "节日",
 		"use_classic_sprites": false,
 	},
 	&"christmas": {
@@ -147,9 +154,9 @@ const MAP_THEME_DEFS: Dictionary = {
 		"bezel_rim": Color("#E6F3FF"),
 		"floor_color": Color("#ECF4FB"),
 		"floor_alt": Color("#DFECF7"),
-		"grid_color": Color("#C8DCEF"),
+		"grid_color": Color("#466D92"),
 		"wall_color": Color("#1D633E"),
-		"wall_dark": Color("#0F3822"),
+		"wall_dark": Color("#0D2F1D"),
 		"wall_highlight": Color("#F4FAFF"),
 		"wall_trim": Color("#D9383A"),
 		"corner_color": Color("#4E301C"),
@@ -158,6 +165,9 @@ const MAP_THEME_DEFS: Dictionary = {
 		"track_color": Color(0.34, 0.49, 0.65, 0.24),
 		"vignette_color": Color(0.04, 0.11, 0.20, 1.0),
 		"showcase_bg": Color("#0C1B2A"),
+		"bg_texture": "res://assets/art/themes/theme_christmas.png",
+		"safe_area": Vector2(0.70, 0.72),
+		"tag": "节日",
 		"use_classic_sprites": false,
 	},
 	&"dragon_boat": {
@@ -173,9 +183,9 @@ const MAP_THEME_DEFS: Dictionary = {
 		"bezel_rim": Color("#D9A74A"),
 		"floor_color": Color("#EBF2E8"),
 		"floor_alt": Color("#DFE9DC"),
-		"grid_color": Color("#C5D6C1"),
+		"grid_color": Color("#2E6652"),
 		"wall_color": Color("#1E6B50"),
-		"wall_dark": Color("#103D2D"),
+		"wall_dark": Color("#0E3527"),
 		"wall_highlight": Color("#4BA682"),
 		"wall_trim": Color("#D8A447"),
 		"corner_color": Color("#6B4423"),
@@ -184,6 +194,9 @@ const MAP_THEME_DEFS: Dictionary = {
 		"track_color": Color(0.18, 0.29, 0.24, 0.19),
 		"vignette_color": Color(0.03, 0.13, 0.14, 1.0),
 		"showcase_bg": Color("#0A2225"),
+		"bg_texture": "res://assets/art/themes/theme_dragon_boat.png",
+		"safe_area": Vector2(0.68, 0.75),
+		"tag": "节日",
 		"use_classic_sprites": false,
 	},
 	&"west_lake": {
@@ -199,9 +212,9 @@ const MAP_THEME_DEFS: Dictionary = {
 		"bezel_rim": Color("#32414D"),
 		"floor_color": Color("#EDF2F1"),
 		"floor_alt": Color("#E0E9E8"),
-		"grid_color": Color("#C7D5D4"),
+		"grid_color": Color("#40656C"),
 		"wall_color": Color("#334350"),
-		"wall_dark": Color("#1F2A33"),
+		"wall_dark": Color("#1A242C"),
 		"wall_highlight": Color("#F3F6F4"),
 		"wall_trim": Color("#5D7384"),
 		"corner_color": Color("#E9EEEC"),
@@ -210,6 +223,9 @@ const MAP_THEME_DEFS: Dictionary = {
 		"track_color": Color(0.22, 0.30, 0.34, 0.18),
 		"vignette_color": Color(0.06, 0.17, 0.20, 1.0),
 		"showcase_bg": Color("#11363C"),
+		"bg_texture": "res://assets/art/themes/theme_west_lake.png",
+		"safe_area": Vector2(0.65, 0.71),
+		"tag": "风景",
 		"use_classic_sprites": false,
 	},
 	&"alpine": {
@@ -220,22 +236,25 @@ const MAP_THEME_DEFS: Dictionary = {
 		"accent_color": Color("#93C5FD"),
 		"swatch_color": Color("#7CA7E8"),
 		"bg_outer": Color("#1A2B3E"),
-		"bg_edge": Color("#0D1622"),
+		"bg_edge": Color("#1E3348"),
 		"bezel_color": Color("#2B3542"),
 		"bezel_rim": Color("#CBDCEB"),
 		"floor_color": Color("#E7EBF0"),
 		"floor_alt": Color("#DCE2E9"),
-		"grid_color": Color("#C5CED8"),
+		"grid_color": Color("#47586E"),
 		"wall_color": Color("#424D5B"),
-		"wall_dark": Color("#242B35"),
+		"wall_dark": Color("#1E252E"),
 		"wall_highlight": Color("#EAF3FA"),
 		"wall_trim": Color("#6B7B8F"),
 		"corner_color": Color("#38424F"),
 		"corner_accent": Color("#E1EDF7"),
-		"shadow_color": Color(0.07, 0.10, 0.16, 0.32),
+		"shadow_color": Color(0.07, 0.10, 0.16, 0.30),
 		"track_color": Color(0.20, 0.24, 0.30, 0.22),
 		"vignette_color": Color(0.06, 0.10, 0.16, 1.0),
 		"showcase_bg": Color("#131E2D"),
+		"bg_texture": "res://assets/art/themes/theme_alpine.png",
+		"safe_area": Vector2(0.68, 0.73),
+		"tag": "风景",
 		"use_classic_sprites": false,
 	},
 }

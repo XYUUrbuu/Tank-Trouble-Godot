@@ -2,13 +2,16 @@ class_name HUD
 extends Control
 ## Match HUD showing top 4-faction scoreboard, ammo icons, OUT badges, 2.5s countdown, and animated banners.
 
+const CARD_DEFAULT_BORDER: Color = Color(1.0, 1.0, 1.0, 0.18)
+
 @onready var top_bar: PanelContainer = $TopBar
 @onready var left_cards: HBoxContainer = $TopBar/Margin/BarHBox/LeftCards
+@onready var center_card: PanelContainer = $TopBar/Margin/BarHBox/CenterCard
 @onready var right_cards: HBoxContainer = $TopBar/Margin/BarHBox/RightCards
-@onready var round_label: Label = $TopBar/Margin/BarHBox/CenterInfo/RoundLabel
-@onready var ammo_icons: HBoxContainer = $TopBar/Margin/BarHBox/CenterInfo/AmmoIcons
-@onready var ammo_label: Label = $TopBar/Margin/BarHBox/CenterInfo/AmmoLabel
-@onready var equip_label: Label = $TopBar/Margin/BarHBox/CenterInfo/EquipLabel
+@onready var round_label: Label = $TopBar/Margin/BarHBox/CenterCard/CenterInfo/RoundLabel
+@onready var ammo_icons: HBoxContainer = $TopBar/Margin/BarHBox/CenterCard/CenterInfo/AmmoIcons
+@onready var ammo_label: Label = $TopBar/Margin/BarHBox/CenterCard/CenterInfo/AmmoLabel
+@onready var equip_label: Label = $TopBar/Margin/BarHBox/CenterCard/CenterInfo/EquipLabel
 @onready var countdown_banner: PanelContainer = $CountdownBanner
 @onready var countdown_label: Label = $CountdownBanner/CountdownMargin/CountdownLabel
 @onready var round_result_banner: PanelContainer = $RoundResultBanner
@@ -40,11 +43,21 @@ func _ready() -> void:
 
 
 func _style_static_panels() -> void:
-	var top_style := StyleBoxFlat.new()
-	top_style.bg_color = Color("#1E242E")
-	top_style.border_color = Color("#3A414C")
-	top_style.border_width_bottom = 2
-	top_bar.add_theme_stylebox_override("panel", top_style)
+	# Transparent outer container so scenic theme borders flow between floating glass cards
+	top_bar.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+
+	var center_style := StyleBoxFlat.new()
+	center_style.bg_color = Color(0.055, 0.085, 0.145, 0.78)
+	center_style.border_color = CARD_DEFAULT_BORDER
+	center_style.set_border_width_all(1)
+	center_style.set_corner_radius_all(10)
+	center_style.content_margin_left = 14
+	center_style.content_margin_right = 14
+	center_style.content_margin_top = 3
+	center_style.content_margin_bottom = 3
+	center_style.shadow_color = Color(0.0, 0.0, 0.0, 0.36)
+	center_style.shadow_size = 10
+	center_card.add_theme_stylebox_override("panel", center_style)
 
 	var cd_style := StyleBoxFlat.new()
 	cd_style.bg_color = Color(0.11, 0.14, 0.19, 0.92)
@@ -94,23 +107,31 @@ func _create_score_card(slot: Dictionary) -> PanelContainer:
 
 	var card := PanelContainer.new()
 	card.name = "FactionCard_%d" % tank_id
-	card.custom_minimum_size = Vector2(212.0, 50.0)
+	card.custom_minimum_size = Vector2(204.0, 44.0)
+	card.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	var card_style := StyleBoxFlat.new()
-	card_style.bg_color = Color("#262E3B")
-	card_style.border_color = Color("#343E4F")
+	card_style.bg_color = Color(0.055, 0.085, 0.145, 0.78)
+	card_style.border_color = CARD_DEFAULT_BORDER
 	card_style.set_border_width_all(1)
-	card_style.set_corner_radius_all(6)
+	card_style.set_corner_radius_all(10)
+	card_style.content_margin_left = 8
+	card_style.content_margin_right = 8
+	card_style.content_margin_top = 3
+	card_style.content_margin_bottom = 3
+	card_style.shadow_color = Color(0.0, 0.0, 0.0, 0.36)
+	card_style.shadow_size = 10
 	card.add_theme_stylebox_override("panel", card_style)
 
 	var hbox := HBoxContainer.new()
 	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hbox.add_theme_constant_override("separation", 8)
+	hbox.add_theme_constant_override("separation", 7)
 	card.add_child(hbox)
 
 	var accent := ColorRect.new()
-	accent.custom_minimum_size = Vector2(5.0, 0.0)
+	accent.custom_minimum_size = Vector2(4.0, 26.0)
+	accent.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	accent.color = color
 	accent.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hbox.add_child(accent)
@@ -119,7 +140,7 @@ func _create_score_card(slot: Dictionary) -> PanelContainer:
 	if tex != null:
 		var icon := TextureRect.new()
 		icon.texture = tex
-		icon.custom_minimum_size = Vector2(30.0, 30.0)
+		icon.custom_minimum_size = Vector2(28.0, 28.0)
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -180,7 +201,7 @@ func _create_score_card(slot: Dictionary) -> PanelContainer:
 	score_lbl.custom_minimum_size = Vector2(32.0, 0.0)
 	score_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	score_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	score_lbl.add_theme_font_size_override("font_size", 22)
+	score_lbl.add_theme_font_size_override("font_size", 20)
 	score_lbl.add_theme_color_override("font_color", Color("#FFFFFF"))
 	score_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hbox.add_child(score_lbl)
@@ -263,7 +284,7 @@ func _animate_score_gain(tank_id: int, lbl: Label) -> void:
 				btw.tween_interval(0.45)
 				btw.tween_callback(func() -> void:
 					var shielded: bool = bool(_shielded_tanks.get(tank_id, false))
-					st.border_color = Color("#38BDF8") if shielded else Color("#343E4F")
+					st.border_color = Color("#38BDF8") if shielded else CARD_DEFAULT_BORDER
 					st.set_border_width_all(2 if shielded else 1)
 				)
 
@@ -295,7 +316,7 @@ func reset_all_alive() -> void:
 	for key: Variant in _card_styles.keys():
 		var st: StyleBoxFlat = _card_styles[key] as StyleBoxFlat
 		if st != null:
-			st.border_color = Color("#343E4F")
+			st.border_color = CARD_DEFAULT_BORDER
 			st.set_border_width_all(1)
 	for key: Variant in _out_badges.keys():
 		var badge: Control = _out_badges[key] as Control
@@ -309,7 +330,7 @@ func set_tank_shield(tank_id: int, active: bool) -> void:
 	if _card_styles.has(tank_id):
 		var st: StyleBoxFlat = _card_styles[tank_id] as StyleBoxFlat
 		if st != null:
-			st.border_color = Color("#38BDF8") if active else Color("#343E4F")
+			st.border_color = Color("#38BDF8") if active else CARD_DEFAULT_BORDER
 			st.set_border_width_all(2 if active else 1)
 
 
