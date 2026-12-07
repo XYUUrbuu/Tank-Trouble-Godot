@@ -1,5 +1,5 @@
 extends Node
-## M2 entry scene controller: builds procedural maze via MazeGenerator and spawns the player tank.
+## M3 entry scene controller: builds procedural maze and spawns 1 Player + 3 personality AI bots.
 
 @export var tank_scene: PackedScene = preload("res://scenes/tank/tank.tscn")
 @export var respawn_delay: float = 1.8
@@ -27,7 +27,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-## Generates a fresh random maze, fits camera, and spawns the player tank at a safe cell.
+## Generates a fresh random maze, fits camera, and spawns 1P + 3 AI tanks at safe cells.
 func restart_test_arena() -> void:
 	respawn_timer.stop()
 	_clear_children(tanks_container)
@@ -42,31 +42,36 @@ func restart_test_arena() -> void:
 		push_error("Main: tank_scene is not assigned.")
 		return
 
-	var spawns: Array[Dictionary] = maze_generator.pick_spawn_points(4)
-	var player_spawn: Dictionary = spawns[0]
-	var slot: Dictionary = GameConfig.TANK_SLOTS[0]
+	var spawns: Array[Dictionary] = maze_generator.pick_spawn_points(GameConfig.TANK_SLOTS.size())
+	for i: int in range(GameConfig.TANK_SLOTS.size()):
+		var slot: Dictionary = GameConfig.TANK_SLOTS[i]
+		var spawn_info: Dictionary = spawns[i]
+		var tank: Tank = tank_scene.instantiate() as Tank
+		if tank == null:
+			continue
 
-	var tank: Tank = tank_scene.instantiate() as Tank
-	if tank == null:
-		push_error("Main: Failed to instantiate Tank scene.")
-		return
+		tank.tank_id = int(slot["id"])
+		tank.display_name = str(slot["short_name"])
+		tank.position = spawn_info["position"]
+		tank.rotation = float(spawn_info["rotation"])
+		tank.bullets_container = bullets_container
+		tanks_container.add_child(tank)
+		tank.set_faction_visual(slot["color"], str(slot["texture"]))
+		tank.tank_destroyed.connect(_on_any_tank_destroyed)
 
-	tank.tank_id = int(slot["id"])
-	tank.display_name = str(slot["short_name"])
-	tank.position = player_spawn["position"]
-	tank.rotation = float(player_spawn["rotation"])
-	tank.bullets_container = bullets_container
-	tanks_container.add_child(tank)
-	tank.set_faction_visual(slot["color"], str(slot["texture"]))
-
-	var controller := PlayerController.new()
-	controller.name = "PlayerController"
-	tank.set_controller(controller)
-
-	tank.active_bullets_changed.connect(_on_player_bullets_changed)
-	tank.tank_destroyed.connect(_on_player_tank_destroyed)
-	_player_tank = tank
-	_update_status_label(0, tank.max_active_bullets)
+		if bool(slot["is_player"]):
+			var player_ctrl := PlayerController.new()
+			player_ctrl.name = "PlayerController"
+			tank.set_controller(player_ctrl)
+			tank.active_bullets_changed.connect(_on_player_bullets_changed)
+			_player_tank = tank
+			_update_status_label(0, tank.max_active_bullets)
+		else:
+			var bot_ctrl := BotController.new()
+			bot_ctrl.name = "BotController_%s" % str(slot["personality"])
+			bot_ctrl.apply_personality(slot["personality"])
+			tank.set_controller(bot_ctrl)
+			bot_ctrl.setup(tank, maze_generator, tanks_container, bullets_container)
 
 
 func _clear_children(container: Node) -> void:
@@ -77,9 +82,7 @@ func _clear_children(container: Node) -> void:
 
 func _update_status_label(active_bullets: int, maximum_bullets: int) -> void:
 	var remaining: int = maxi(0, maximum_bullets - active_bullets)
-	status_label.text = "M2 迷宫测试 (%dx%d) | WASD/方向键: 移动  Space/J/Enter: 开火  R: 新迷宫  [弹匣: %d/%d]" % [
-		maze_generator.cols,
-		maze_generator.rows,
+	status_label.text = "M3 1P vs 3 AI 测试 | WASD/方向键: 移动  Space/J/Enter: 开火  R: 新回合  [弹匣: %d/%d]" % [
 		remaining,
 		maximum_bullets,
 	]
@@ -89,10 +92,19 @@ func _on_player_bullets_changed(current: int, maximum: int) -> void:
 	_update_status_label(current, maximum)
 
 
-func _on_player_tank_destroyed(_tank: Tank) -> void:
-	center_notice_label.text = "坦克已被击毁！按 R 生成新迷宫（%.1f 秒后自动重开）" % respawn_delay
-	center_notice_label.visible = true
-	respawn_timer.start(respawn_delay)
+func _on_any_tank_destroyed(destroyed_tank: Tank) -> void:
+	var alive_tanks: Array[Tank] = []
+	for child: Node in tanks_container.get_children():
+		if child is Tank:
+			var t: Tank = child as Tank
+			if is_instance_valid(t) and t != destroyed_tank and t.is_alive:
+				alive_tanks.append(t)
+
+	if alive_tanks.size() <= 1 and respawn_timer.is_stopped():
+		var msg: String = "回合结束！平局（同归于尽）" if alive_tanks.is_empty() else "回合结束！%s 存活获胜" % alive_tanks[0].display_name
+		center_notice_label.text = "%s — 按 R 立即下一局" % msg
+		center_notice_label.visible = true
+		respawn_timer.start(respawn_delay)
 
 
 func _on_respawn_timer_timeout() -> void:
