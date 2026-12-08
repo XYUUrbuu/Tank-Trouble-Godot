@@ -129,7 +129,7 @@ func show_pause() -> void:
 	resume_button.grab_focus()
 
 
-func show_victory(winner_name: String, winner_color: Color, scores: Dictionary, target_score: int) -> void:
+func show_victory(winner_name: String, winner_color: Color, scores: Dictionary, target_score: int, p_player_count: int = 1) -> void:
 	visible = true
 	backdrop.visible = true
 	backdrop.color = Color(0.06, 0.08, 0.12, 0.62)
@@ -138,7 +138,7 @@ func show_victory(winner_name: String, winner_color: Color, scores: Dictionary, 
 
 	victory_title_label.text = "%s 赢得整场比赛！（率先达到 %d 分）" % [winner_name, target_score]
 	victory_title_label.add_theme_color_override("font_color", winner_color.lightened(0.22))
-	_populate_standings(scores)
+	_populate_standings(scores, p_player_count)
 	_animate_panel_in(victory_panel)
 	play_again_button.grab_focus()
 
@@ -149,7 +149,7 @@ func hide_all() -> void:
 	victory_panel.visible = false
 
 
-func _populate_standings(scores: Dictionary) -> void:
+func _populate_standings(scores: Dictionary, p_player_count: int = 1) -> void:
 	for child: Node in standings_box.get_children():
 		standings_box.remove_child(child)
 		child.queue_free()
@@ -211,8 +211,14 @@ func _populate_standings(scores: Dictionary) -> void:
 			icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 			hbox.add_child(icon)
 
+		var tid: int = int(slot["id"])
 		var name_lbl := Label.new()
-		name_lbl.text = "%s (%s)" % [str(slot["name"]), str(slot["role_label"])]
+		if p_player_count == 2 and tid == 0:
+			name_lbl.text = "玩家 1 (P1 · WASD)"
+		elif p_player_count == 2 and tid == 1:
+			name_lbl.text = "玩家 2 (P2 · 方向键)"
+		else:
+			name_lbl.text = "%s (%s)" % [str(slot["name"]), str(slot["role_label"])]
 		name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		name_lbl.add_theme_font_size_override("font_size", 14)
 		name_lbl.add_theme_color_override("font_color", Color("#F3F6FA"))

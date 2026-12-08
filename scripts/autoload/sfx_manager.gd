@@ -94,6 +94,12 @@ func _synthesize_sfx(sfx_name: StringName) -> AudioStreamWAV:
 			return _synth_frag_burst()
 		&"shield_break":
 			return _synth_shield_break()
+		&"missile_fire":
+			return _synth_missile_fire()
+		&"portal_warp":
+			return _synth_portal_warp()
+		&"sudden_death":
+			return _synth_sudden_death()
 		_:
 			return _synth_bounce()
 
@@ -488,6 +494,71 @@ func play_frag_burst() -> bool:
 
 func play_shield_break() -> bool:
 	return play_sfx(&"shield_break", -1.5, 0.96, 1.04, 0.0)
+
+
+func play_missile_fire() -> bool:
+	return play_sfx(&"missile_fire", -1.2, 0.95, 1.05, 0.0)
+
+
+func play_portal_warp() -> bool:
+	return play_sfx(&"portal_warp", -4.0, 0.94, 1.08, 0.06)
+
+
+func play_sudden_death() -> bool:
+	return play_sfx(&"sudden_death", -0.5, 1.0, 1.0, 0.0)
+
+
+func _synth_missile_fire() -> AudioStreamWAV:
+	var duration: float = 0.28
+	var count: int = int(round(duration * float(MIX_RATE)))
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	var dt: float = 1.0 / float(MIX_RATE)
+	var phase: float = 0.0
+	var lp: float = 0.0
+	for i: int in range(count):
+		var t: float = float(i) * dt
+		var freq: float = lerpf(160.0, 520.0, clampf(t / 0.14, 0.0, 1.0)) * exp(-1.6 * t)
+		phase += TAU * freq * dt
+		var tone: float = sin(phase) * exp(-6.5 * t) * 0.42
+		lp = lerpf(lp, _rng.randf_range(-1.0, 1.0), 0.18)
+		var whoosh: float = lp * sin(minf(t / 0.08, 1.0) * PI * 0.5) * exp(-5.2 * t) * 0.72
+		samples[i] = clampf(tone + whoosh, -1.0, 1.0)
+	return _encode_wav(samples)
+
+
+func _synth_portal_warp() -> AudioStreamWAV:
+	var duration: float = 0.24
+	var count: int = int(round(duration * float(MIX_RATE)))
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	var dt: float = 1.0 / float(MIX_RATE)
+	var phase: float = 0.0
+	for i: int in range(count):
+		var t: float = float(i) * dt
+		var freq: float = 420.0 + 480.0 * sin(t / duration * PI) + 55.0 * sin(t * 48.0)
+		phase += TAU * freq * dt
+		var env: float = sin(t / duration * PI) * exp(-2.5 * t)
+		samples[i] = clampf((sin(phase) * 0.65 + sin(phase * 1.5) * 0.25) * env * 0.65, -1.0, 1.0)
+	return _encode_wav(samples)
+
+
+func _synth_sudden_death() -> AudioStreamWAV:
+	var duration: float = 0.62
+	var count: int = int(round(duration * float(MIX_RATE)))
+	var samples := PackedFloat32Array()
+	samples.resize(count)
+	var dt: float = 1.0 / float(MIX_RATE)
+	var phase: float = 0.0
+	for i: int in range(count):
+		var t: float = float(i) * dt
+		var pulse: float = 1.0 if fmod(t, 0.20) < 0.14 else 0.15
+		var freq: float = 440.0 if t < 0.20 else (554.37 if t < 0.40 else 659.25)
+		phase += TAU * freq * dt
+		var wave: float = clampf(sin(phase) * 1.3 + sin(phase * 2.0) * 0.35, -1.0, 1.0)
+		var env: float = pulse * exp(-1.8 * t) * minf(t / 0.015, 1.0)
+		samples[i] = clampf(wave * env * 0.58, -1.0, 1.0)
+	return _encode_wav(samples)
 
 
 func set_muted(muted: bool) -> void:

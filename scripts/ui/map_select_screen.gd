@@ -5,8 +5,21 @@ extends Control
 ## and per-round random theme rotation toggle.
 
 signal back_requested()
-signal start_match_requested(target_score: int, map_size_preset: StringName, ai_difficulty: StringName, map_theme_preset: StringName)
+signal start_match_requested(target_score: int, map_size_preset: StringName, ai_difficulty: StringName, map_theme_preset: StringName, player_count: int)
 
+const MODE_PRESETS: Array[Dictionary] = [
+	{"id": 1, "label": "1P + 3 AI", "short": "1P+3AI"},
+	{"id": 2, "label": "2P + 2 AI", "short": "2P+2AI"},
+]
+const THEME_MECHANIC_HINTS: Dictionary = {
+	&"classic": "纯净竞技",
+	&"christmas": "冰面微漂移",
+	&"west_lake": "荷花传送池",
+	&"new_year": "可爆灯笼桶",
+	&"dragon_boat": "江流加速带",
+	&"alpine": "阵风弹道偏移",
+}
+const AMBIENT_ALPHA: float = 0.32
 const SCORE_PRESETS: Array[int] = [3, 5, 7, 10]
 const MAP_SIZE_PRESETS: Array[Dictionary] = [
 	{"id": &"random", "label": "随机", "full": "随机尺寸"},
@@ -20,11 +33,14 @@ const DIFFICULTY_PRESETS: Array[Dictionary] = [
 	{"id": &"master", "label": "大师", "full": "大师 AI"},
 ]
 
-@export var random_pulse_interval: float = 0.85
+@export var random_pulse_interval: float = 2.5
+@export var ambient_fade_duration: float = 0.65
 
 @onready var ambient_bg: TextureRect = $AmbientBg
+@onready var ambient_bg_next: TextureRect = $AmbientBgNext
 @onready var top_bar: PanelContainer = $LayoutVBox/TopBar
 @onready var back_button: Button = $LayoutVBox/TopBar/TopMargin/TopRow/BackButton
+@onready var mode_presets_box: HBoxContainer = $LayoutVBox/TopBar/TopMargin/TopRow/SettingsBar/ModeGroup/ModePresetsBox
 @onready var score_presets_box: HBoxContainer = $LayoutVBox/TopBar/TopMargin/TopRow/SettingsBar/ScoreGroup/ScorePresetsBox
 @onready var map_size_presets_box: HBoxContainer = $LayoutVBox/TopBar/TopMargin/TopRow/SettingsBar/MapSizeGroup/MapSizePresetsBox
 @onready var difficulty_presets_box: HBoxContainer = $LayoutVBox/TopBar/TopMargin/TopRow/SettingsBar/DifficultyGroup/DifficultyPresetsBox
@@ -34,6 +50,7 @@ const DIFFICULTY_PRESETS: Array[Dictionary] = [
 @onready var summary_label: Label = $LayoutVBox/BottomBar/BottomMargin/BottomRow/SummaryLabel
 @onready var enter_battle_button: Button = $LayoutVBox/BottomBar/BottomMargin/BottomRow/EnterBattleButton
 
+var _player_count: int = 1
 var _target_score: int = GameConfig.DEFAULT_WIN_SCORE
 var _map_size_preset: StringName = &"random"
 var _ai_difficulty: StringName = &"smart"
@@ -44,7 +61,10 @@ var _random_pulse_idx: int = 0
 var _random_pulse_elapsed: float = 0.0
 var _card_style_update_count: int = 0
 var _is_launching: bool = false
+var _ambient_tween: Tween = null
+var _current_ambient_tex: Texture2D = null
 
+var _mode_buttons: Dictionary = {}
 var _score_buttons: Dictionary = {}
 var _map_size_buttons: Dictionary = {}
 var _difficulty_buttons: Dictionary = {}
@@ -60,12 +80,13 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_init_shared_pill_styles()
 	_style_chrome_bars()
+	_build_mode_pills()
 	_build_score_pills()
 	_build_map_size_pills()
 	_build_difficulty_pills()
 	_build_theme_cards()
 	_bind_action_buttons()
-	_refresh_all_ui()
+	_refresh_all_ui(true)
 	set_process(false)
 
 
@@ -88,11 +109,14 @@ func show_screen(
 	p_target_score: int,
 	p_map_size: StringName = &"",
 	p_ai_difficulty: StringName = &"",
-	p_map_theme: StringName = &""
+	p_map_theme: StringName = &"",
+	p_player_count: int = -1
 ) -> void:
 	_is_launching = false
 	_hovered_theme_id = &""
 	_target_score = clampi(p_target_score, 1, 15)
+	if p_player_count == 1 or p_player_count == 2:
+		_player_count = p_player_count
 	if p_map_size != &"":
 		_map_size_preset = p_map_size
 	if p_ai_difficulty != &"":
@@ -114,15 +138,28 @@ func show_screen(
 	visible = true
 	modulate = Color.WHITE
 	set_process(true)
-	_refresh_all_ui()
+	_refresh_all_ui(true)
 	enter_battle_button.grab_focus()
 
 
 ## Hides the map selection screen and halts its pulse timer.
 func hide_screen() -> void:
 	_is_launching = false
+	if _ambient_tween != null and _ambient_tween.is_valid():
+		_ambient_tween.kill()
+	_ambient_tween = null
 	visible = false
 	set_process(false)
+
+
+func get_player_count() -> int:
+	return _player_count
+
+
+func set_player_count(count: int) -> void:
+	_player_count = clampi(count, 1, 2)
+	_refresh_setting_pills()
+	_refresh_summary_and_cta()
 
 
 func get_target_score() -> int:
@@ -215,8 +252,8 @@ func _init_shared_pill_styles() -> void:
 	_pill_style_normal.border_color = Color(1.0, 1.0, 1.0, 0.14)
 	_pill_style_normal.set_border_width_all(1)
 	_pill_style_normal.set_corner_radius_all(8)
-	_pill_style_normal.content_margin_left = 10
-	_pill_style_normal.content_margin_right = 10
+	_pill_style_normal.content_margin_left = 7
+	_pill_style_normal.content_margin_right = 7
 
 	_pill_style_hover = _pill_style_normal.duplicate() as StyleBoxFlat
 	_pill_style_hover.bg_color = Color(0.15, 0.21, 0.31, 0.94)
@@ -230,8 +267,8 @@ func _init_shared_pill_styles() -> void:
 	_pill_style_active.border_color = Color("#5FD2FF")
 	_pill_style_active.set_border_width_all(2)
 	_pill_style_active.set_corner_radius_all(8)
-	_pill_style_active.content_margin_left = 10
-	_pill_style_active.content_margin_right = 10
+	_pill_style_active.content_margin_left = 7
+	_pill_style_active.content_margin_right = 7
 
 
 func _style_chrome_bars() -> void:
@@ -284,11 +321,27 @@ func _apply_enter_button_style(bg_col: Color, border_col: Color) -> void:
 	enter_battle_button.add_theme_color_override("font_color", Color("#FFFFFF"))
 
 
+func _build_mode_pills() -> void:
+	_clear_box(mode_presets_box)
+	_mode_buttons.clear()
+	for spec: Dictionary in MODE_PRESETS:
+		var mid: int = int(spec["id"])
+		var btn := _make_compact_pill(str(spec["label"]), 72.0)
+		btn.pressed.connect(func() -> void:
+			_player_count = mid
+			_refresh_setting_pills()
+			_refresh_summary_and_cta()
+			_play_click()
+		)
+		mode_presets_box.add_child(btn)
+		_mode_buttons[mid] = btn
+
+
 func _build_score_pills() -> void:
 	_clear_box(score_presets_box)
 	_score_buttons.clear()
 	for val: int in SCORE_PRESETS:
-		var btn := _make_compact_pill("%d" % val, 36.0)
+		var btn := _make_compact_pill("%d" % val, 30.0)
 		var v: int = val
 		btn.pressed.connect(func() -> void:
 			_target_score = v
@@ -305,7 +358,7 @@ func _build_map_size_pills() -> void:
 	_map_size_buttons.clear()
 	for spec: Dictionary in MAP_SIZE_PRESETS:
 		var pid: StringName = spec["id"] as StringName
-		var btn := _make_compact_pill(str(spec["label"]), 42.0)
+		var btn := _make_compact_pill(str(spec["label"]), 36.0)
 		btn.pressed.connect(func() -> void:
 			_map_size_preset = pid
 			_refresh_setting_pills()
@@ -321,7 +374,7 @@ func _build_difficulty_pills() -> void:
 	_difficulty_buttons.clear()
 	for spec: Dictionary in DIFFICULTY_PRESETS:
 		var did: StringName = spec["id"] as StringName
-		var btn := _make_compact_pill(str(spec["label"]), 46.0)
+		var btn := _make_compact_pill(str(spec["label"]), 40.0)
 		btn.pressed.connect(func() -> void:
 			_ai_difficulty = did
 			_refresh_setting_pills()
@@ -482,7 +535,7 @@ func _build_theme_cards() -> void:
 		tag_sb.content_margin_bottom = 2
 		tag_pill.add_theme_stylebox_override("panel", tag_sb)
 		var tag_lbl := Label.new()
-		tag_lbl.text = str(def.get("tag", "主题"))
+		tag_lbl.text = str(THEME_MECHANIC_HINTS.get(tid, def.get("tag", "主题")))
 		tag_lbl.add_theme_font_size_override("font_size", 11)
 		tag_lbl.add_theme_color_override("font_color", Color("#E2E8F0"))
 		tag_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -646,7 +699,7 @@ func _launch_battle() -> void:
 	var sfx := _get_sfx()
 	if sfx != null:
 		sfx.call("play_match_start")
-	start_match_requested.emit(_target_score, _map_size_preset, _ai_difficulty, get_map_theme_preset())
+	start_match_requested.emit(_target_score, _map_size_preset, _ai_difficulty, get_map_theme_preset(), _player_count)
 
 
 func _tween_card_scale(tid: StringName, target_s: float) -> void:
@@ -666,16 +719,18 @@ func _tween_card_scale(tid: StringName, target_s: float) -> void:
 	entry["scale_tween"] = tw
 
 
-func _refresh_all_ui() -> void:
+func _refresh_all_ui(instant_bg: bool = false) -> void:
 	_refresh_setting_pills()
 	_refresh_cards_visuals()
 	_refresh_random_toggle_ui()
 	_refresh_summary_and_cta()
 	var bg_id: StringName = _card_order[_random_pulse_idx] if (_random_rotation and not _card_order.is_empty()) else _selected_theme_id
-	_update_ambient_bg(bg_id)
+	_update_ambient_bg(bg_id, instant_bg)
 
 
 func _refresh_setting_pills() -> void:
+	for k: Variant in _mode_buttons.keys():
+		_apply_pill_state(_mode_buttons[k] as Button, int(k) == _player_count)
 	for k: Variant in _score_buttons.keys():
 		_apply_pill_state(_score_buttons[k] as Button, int(k) == _target_score)
 	for k: Variant in _map_size_buttons.keys():
@@ -796,19 +851,52 @@ func _refresh_summary_and_cta() -> void:
 		if (spec["id"] as StringName) == _ai_difficulty:
 			diff_str = str(spec["full"])
 			break
+	var mode_str: String = "2P同屏+2AI" if _player_count == 2 else "1P+3AI"
 	if _random_rotation:
-		summary_label.text = "随机轮换 6 大主题  ·  %d 分胜  ·  %s  ·  %s  ·  双击卡片直开" % [_target_score, size_str, diff_str]
+		summary_label.text = "随机轮换 6 大主题 · %s · %d分胜 · %s · %s" % [mode_str, _target_score, size_str, diff_str]
 	else:
 		var def: Dictionary = MapThemeRenderer.get_theme_def(_selected_theme_id)
-		summary_label.text = "已选：%s  ·  %d 分胜  ·  %s  ·  %s  ·  双击卡片直开" % [str(def.get("label", "")), _target_score, size_str, diff_str]
+		var mech: String = str(THEME_MECHANIC_HINTS.get(_selected_theme_id, ""))
+		var title_text: String = "%s(%s)" % [str(def.get("label", "")), mech] if not mech.is_empty() else str(def.get("label", ""))
+		summary_label.text = "已选：%s · %s · %d分胜 · %s · %s" % [title_text, mode_str, _target_score, size_str, diff_str]
 
 
-func _update_ambient_bg(tid: StringName) -> void:
+func _update_ambient_bg(tid: StringName, instant: bool = false) -> void:
 	if not is_instance_valid(ambient_bg):
 		return
 	var tex: Texture2D = get_card_texture(tid)
-	if tex != null and ambient_bg.texture != tex:
+	if tex == null or tex == _current_ambient_tex:
+		return
+	_current_ambient_tex = tex
+
+	if _ambient_tween != null and _ambient_tween.is_valid():
+		_ambient_tween.kill()
+		_ambient_tween = null
+
+	if instant or ambient_bg.texture == null or not is_instance_valid(ambient_bg_next) or not is_inside_tree():
 		ambient_bg.texture = tex
+		ambient_bg.modulate = Color(0.32, 0.38, 0.48, AMBIENT_ALPHA)
+		if is_instance_valid(ambient_bg_next):
+			ambient_bg_next.modulate = Color(0.32, 0.38, 0.48, 0.0)
+		return
+
+	ambient_bg_next.texture = tex
+	ambient_bg_next.modulate = Color(0.32, 0.38, 0.48, 0.0)
+	var fade_dur: float = maxf(0.08, ambient_fade_duration)
+	var tw: Tween = create_tween()
+	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	tw.set_parallel(true)
+	tw.tween_property(ambient_bg_next, "modulate:a", AMBIENT_ALPHA, fade_dur).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(ambient_bg, "modulate:a", 0.0, fade_dur).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.chain().tween_callback(func() -> void:
+		if is_instance_valid(ambient_bg):
+			ambient_bg.texture = tex
+			ambient_bg.modulate = Color(0.32, 0.38, 0.48, AMBIENT_ALPHA)
+		if is_instance_valid(ambient_bg_next):
+			ambient_bg_next.modulate = Color(0.32, 0.38, 0.48, 0.0)
+		_ambient_tween = null
+	)
+	_ambient_tween = tw
 
 
 func _clear_box(box: Node) -> void:

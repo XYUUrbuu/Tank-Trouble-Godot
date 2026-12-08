@@ -49,8 +49,10 @@ const TEXTURE_SCORCH_MARK: String = "res://assets/art/fx/scorch_mark.png"
 const TEXTURE_PICKUP_LASER: String = "res://assets/art/pickups/pickup_laser.png"
 const TEXTURE_PICKUP_FRAG: String = "res://assets/art/pickups/pickup_frag.png"
 const TEXTURE_PICKUP_SHIELD: String = "res://assets/art/pickups/pickup_shield.png"
+const TEXTURE_PICKUP_MISSILE: String = "res://assets/art/pickups/pickup_missile.png"
 const TEXTURE_PROJ_LASER: String = "res://assets/art/projectiles/projectile_laser.png"
 const TEXTURE_PROJ_FRAG: String = "res://assets/art/projectiles/projectile_frag.png"
+const TEXTURE_PROJ_MISSILE: String = "res://assets/art/projectiles/projectile_missile.png"
 
 const PICKUP_DEFS: Dictionary = {
 	&"laser": {
@@ -70,6 +72,12 @@ const PICKUP_DEFS: Dictionary = {
 		"short": "护盾",
 		"color": Color("#38BDF8"),
 		"texture": TEXTURE_PICKUP_SHIELD,
+	},
+	&"missile": {
+		"label": "追踪导弹",
+		"short": "导弹",
+		"color": Color("#FF4D4F"),
+		"texture": TEXTURE_PICKUP_MISSILE,
 	},
 }
 
@@ -283,6 +291,9 @@ const SFX_BASE_PATHS: Dictionary = {
 	&"laser_fire": "res://assets/audio/sfx_laser_fire",
 	&"frag_burst": "res://assets/audio/sfx_frag_burst",
 	&"shield_break": "res://assets/audio/sfx_shield_break",
+	&"missile_fire": "res://assets/audio/sfx_missile_fire",
+	&"portal_warp": "res://assets/audio/sfx_portal_warp",
+	&"sudden_death": "res://assets/audio/sfx_sudden_death",
 }
 
 # Faction slot definitions (1 Player + 3 AI Bots)

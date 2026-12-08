@@ -357,6 +357,9 @@ func _make_tactical_decision() -> void:
 		current_state = State.NAVIGATE
 		return
 
+	if _try_launch_missile(enemies):
+		return
+
 	if _try_engage_direct(enemies):
 		return
 
@@ -364,6 +367,37 @@ func _make_tactical_decision() -> void:
 		return
 
 	_navigate_maze(enemies)
+
+
+func _try_launch_missile(enemies: Array[Tank]) -> bool:
+	if _tank.special_weapon != &"missile" or not _tank.can_fire() or not is_instance_valid(_maze):
+		return false
+	var origin: Vector2 = _tank.global_position
+	var nearest: Tank = null
+	var nearest_dist: float = INF
+	for e: Tank in enemies:
+		var d: float = origin.distance_to(e.global_position)
+		if d < nearest_dist:
+			nearest_dist = d
+			nearest = e
+	if nearest == null or nearest_dist < 105.0 or nearest_dist > 540.0:
+		return false
+
+	var nav: PackedVector2Array = _maze.get_nav_path(origin, nearest.global_position)
+	var aim_pt: Vector2 = nearest.global_position
+	if nav.size() >= 2:
+		aim_pt = nav[1] if origin.distance_to(nav[0]) < 48.0 else nav[0]
+	var dir_to_aim: Vector2 = (aim_pt - origin).normalized()
+	if _measure_wall_clearance(dir_to_aim, 52.0) < 42.0:
+		return false
+
+	_desired_angle = dir_to_aim.angle()
+	_has_desired_angle = true
+	_use_turn_override = false
+	_desired_move = -0.35 if nearest_dist < 185.0 else 0.0
+	_wants_to_fire = true
+	current_state = State.ENGAGE_DIRECT
+	return true
 
 
 func _build_threat_cache() -> void:
@@ -675,6 +709,9 @@ func _try_engage_direct(enemies: Array[Tank]) -> bool:
 
 
 func _try_engage_ricochet(enemies: Array[Tank]) -> bool:
+	if _tank.special_weapon == &"missile":
+		_committed_shot_active = false
+		return false
 	var has_special: bool = _tank.has_special_weapon()
 	if not enable_ricochet or (not has_special and _tank.active_bullet_count >= max_burst_bullets):
 		_committed_shot_active = false
@@ -920,7 +957,7 @@ func _find_worthwhile_pickup_pos(enemy_steps: int) -> Vector2:
 		var useful: bool = false
 		if p.pickup_type == &"shield" and not _tank.has_shield:
 			useful = true
-		elif (p.pickup_type == &"laser" or p.pickup_type == &"frag") and not _tank.has_special_weapon():
+		elif (p.pickup_type == &"laser" or p.pickup_type == &"frag" or p.pickup_type == &"missile") and not _tank.has_special_weapon():
 			useful = true
 		if not useful:
 			continue
@@ -930,7 +967,7 @@ func _find_worthwhile_pickup_pos(enemy_steps: int) -> Vector2:
 			continue
 		var steps: int = path.size()
 		if steps <= 6 and (enemy_steps <= 0 or steps <= enemy_steps + 2):
-			var score: float = float(steps) - (1.2 if p.pickup_type == &"laser" or p.pickup_type == &"shield" else 0.5)
+			var score: float = float(steps) - (1.2 if p.pickup_type == &"laser" or p.pickup_type == &"shield" or p.pickup_type == &"missile" else 0.5)
 			if score < best_score:
 				best_score = score
 				best_pos = p.global_position
@@ -938,6 +975,8 @@ func _find_worthwhile_pickup_pos(enemy_steps: int) -> Vector2:
 
 
 func _is_shot_safe(forward: Vector2) -> bool:
+	if _tank.special_weapon == &"missile":
+		return _measure_wall_clearance(forward, 44.0) >= 38.0
 	var space_state: PhysicsDirectSpaceState2D = _tank.get_world_2d().direct_space_state
 	var origin: Vector2 = _tank._compute_safe_muzzle_position(_tank.muzzle.global_position)
 	var is_laser: bool = _tank.special_weapon == &"laser"

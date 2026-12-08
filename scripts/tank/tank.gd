@@ -34,6 +34,9 @@ signal track_stamped(world_pos: Vector2, angle: float)
 @export var forward_speed: float = 185.0
 @export var backward_speed: float = 125.0
 @export var turn_speed: float = 3.6
+@export var ice_accel: float = 460.0
+@export var ice_decel: float = 225.0
+@export var ice_turn_inertia: float = 8.5
 
 @export_group("Combat")
 @export var max_active_bullets: int = 5
@@ -60,14 +63,23 @@ var move_input: float = 0.0
 var turn_input: float = 0.0
 var is_alive: bool = true
 var last_killer_id: int = -1
+var last_kill_bounces: int = 0
+var last_kill_source: StringName = &""
 var active_bullet_count: int = 0
 var bullets_container: Node = null
 var special_weapon: StringName = &""
 var has_shield: bool = false
+var ice_drift_enabled: bool = false
+var speed_multiplier: float = 1.0
+var fire_cooldown_multiplier: float = 1.0
+var bullet_speed_multiplier: float = 1.0
 
 var _bullet_cast_shape: CircleShape2D = null
 var _recoil_visual_offset: float = 0.0
 var _recoil_velocity: Vector2 = Vector2.ZERO
+var _drive_velocity: Vector2 = Vector2.ZERO
+var _angular_velocity: float = 0.0
+var _player_ring_color: Color = Color("#5EA2FF")
 var _track_dist_accum: float = 0.0
 var _prev_pos: Vector2 = Vector2.ZERO
 var _ring_pulse_time: float = 0.0
@@ -114,11 +126,25 @@ func _physics_process(delta: float) -> void:
 	if not is_alive:
 		return
 
-	rotation = wrapf(rotation + turn_input * turn_speed * delta, -PI, PI)
-	var forward: Vector2 = Vector2.RIGHT.rotated(rotation)
-	var current_speed: float = forward_speed if move_input >= 0.0 else backward_speed
-	velocity = forward * (move_input * current_speed) + _recoil_velocity
+	var current_speed: float = (forward_speed if move_input >= 0.0 else backward_speed) * speed_multiplier
+	if ice_drift_enabled:
+		var target_ang_vel: float = turn_input * turn_speed
+		_angular_velocity = lerpf(_angular_velocity, target_ang_vel, minf(1.0, delta * ice_turn_inertia))
+		rotation = wrapf(rotation + _angular_velocity * delta, -PI, PI)
+		var forward: Vector2 = Vector2.RIGHT.rotated(rotation)
+		var target_vel: Vector2 = forward * (move_input * current_speed)
+		var rate: float = ice_accel if absf(move_input) > 0.01 else ice_decel
+		_drive_velocity = _drive_velocity.move_toward(target_vel, rate * delta)
+		velocity = _drive_velocity + _recoil_velocity
+	else:
+		rotation = wrapf(rotation + turn_input * turn_speed * delta, -PI, PI)
+		var forward: Vector2 = Vector2.RIGHT.rotated(rotation)
+		_drive_velocity = forward * (move_input * current_speed)
+		_angular_velocity = turn_input * turn_speed
+		velocity = _drive_velocity + _recoil_velocity
 	move_and_slide()
+	if ice_drift_enabled:
+		_drive_velocity = velocity - _recoil_velocity
 
 	_recoil_velocity = _recoil_velocity.move_toward(Vector2.ZERO, recoil_kick_speed * 11.0 * delta)
 	if _recoil_visual_offset > 0.0:
@@ -181,7 +207,7 @@ func _build_player_ring() -> void:
 		var start_ang: float = TAU * float(i) / float(seg_count)
 		var arc := Line2D.new()
 		arc.width = 2.2
-		arc.default_color = Color("#5EA2FF")
+		arc.default_color = _player_ring_color
 		arc.begin_cap_mode = Line2D.LINE_CAP_ROUND
 		arc.end_cap_mode = Line2D.LINE_CAP_ROUND
 		var pts := PackedVector2Array()
@@ -217,14 +243,38 @@ func set_faction_visual(color: Color, texture_path: String = "") -> void:
 		_refresh_visual_mode()
 
 
-## Toggles the rotating dashed locating ring around the player tank.
-func set_player_indicator(enabled: bool) -> void:
+## Enables or disables Christmas ice micro-drift inertia on movement and steering.
+func set_ice_drift(enabled: bool) -> void:
+	ice_drift_enabled = enabled
+	if not enabled:
+		_drive_velocity = Vector2.ZERO
+		_angular_velocity = 0.0
+
+
+## Applies or clears Sudden Death firing cooldown and projectile speed multipliers.
+func set_sudden_death(enabled: bool, cd_scale: float = 0.5, spd_scale: float = 1.3) -> void:
+	fire_cooldown_multiplier = clampf(cd_scale, 0.1, 2.0) if enabled else 1.0
+	bullet_speed_multiplier = clampf(spd_scale, 0.5, 3.0) if enabled else 1.0
+
+
+## Resets tread-mark distance tracking after instant teleportation so marks do not streak.
+func reset_track_origin() -> void:
+	_prev_pos = global_position
+	_track_dist_accum = 0.0
+
+
+## Toggles the rotating dashed locating ring around a human player tank.
+func set_player_indicator(enabled: bool, ring_color: Color = Color("#5EA2FF")) -> void:
+	_player_ring_color = ring_color
 	if is_instance_valid(player_ring):
+		for child: Node in player_ring.get_children():
+			if child is Line2D:
+				(child as Line2D).default_color = _player_ring_color
 		player_ring.visible = enabled
 
 
 ## Shows a non-rotating floating spawn beacon tag above the tank for quick opening identification.
-func show_spawn_beacon(tag_text: String = "P1", duration: float = 1.6) -> void:
+func show_spawn_beacon(tag_text: String = "P1", duration: float = 1.6, accent_color: Color = Color("#5EA2FF")) -> void:
 	if is_instance_valid(_beacon_node):
 		_beacon_node.queue_free()
 		_beacon_node = null
@@ -251,7 +301,7 @@ func show_spawn_beacon(tag_text: String = "P1", duration: float = 1.6) -> void:
 	var border := Line2D.new()
 	border.closed = true
 	border.width = 1.6
-	border.default_color = Color("#5EA2FF")
+	border.default_color = accent_color
 	border.points = bg.polygon
 	beacon.add_child(border)
 
@@ -262,7 +312,7 @@ func show_spawn_beacon(tag_text: String = "P1", duration: float = 1.6) -> void:
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	lbl.add_theme_font_size_override("font_size", 12)
-	lbl.add_theme_color_override("font_color", Color("#9CC8FF"))
+	lbl.add_theme_color_override("font_color", accent_color.lightened(0.32))
 	beacon.add_child(lbl)
 
 	if is_instance_valid(player_ring) and player_ring.visible:
@@ -348,7 +398,7 @@ func apply_pickup(pickup_type: StringName) -> bool:
 			tw.tween_property(_shield_visual, "scale", Vector2.ONE, 0.20).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		equipment_changed.emit(special_weapon, has_shield)
 		return true
-	if pickup_type == &"laser" or pickup_type == &"frag":
+	if pickup_type == &"laser" or pickup_type == &"frag" or pickup_type == &"missile":
 		if special_weapon == pickup_type:
 			return false
 		special_weapon = pickup_type
@@ -360,7 +410,7 @@ func apply_pickup(pickup_type: StringName) -> bool:
 
 
 ## Handles incoming lethal damage; breaks active shield first before destroying the tank.
-func take_hit(killer_id: int = -1) -> bool:
+func take_hit(killer_id: int = -1, bounce_count: int = 0, source: StringName = &"bullet") -> bool:
 	if not is_alive or _shield_invuln_timer > 0.0:
 		return false
 	if has_shield:
@@ -371,7 +421,7 @@ func take_hit(killer_id: int = -1) -> bool:
 		equipment_changed.emit(special_weapon, has_shield)
 		shield_broken.emit(global_position)
 		return false
-	die(killer_id)
+	die(killer_id, bounce_count, source)
 	return true
 
 
@@ -435,6 +485,8 @@ func fire() -> Bullet:
 	var forward: Vector2 = Vector2.RIGHT.rotated(rotation)
 	var spawn_pos: Vector2 = _compute_safe_muzzle_position(muzzle.global_position)
 
+	var eff_cooldown: float = maxf(0.04, fire_cooldown * fire_cooldown_multiplier)
+
 	if special_weapon == &"laser":
 		special_weapon = &""
 		if is_instance_valid(_laser_sight):
@@ -442,16 +494,17 @@ func fire() -> Bullet:
 		equipment_changed.emit(special_weapon, has_shield)
 
 		var beam_res: Dictionary = compute_laser_path(spawn_pos, forward, laser_max_bounces, laser_max_length)
-		fire_cooldown_timer.start(fire_cooldown)
+		var b_pts: Array = beam_res["bounce_points"] as Array
+		fire_cooldown_timer.start(eff_cooldown)
 		_recoil_visual_offset = recoil_visual_distance * 1.25
 		visuals.position = Vector2(-_recoil_visual_offset, 0.0)
 		visuals.scale = recoil_squash_scale
 		_recoil_velocity = -forward * (recoil_kick_speed * 1.2)
-		laser_fired.emit(beam_res["points"] as PackedVector2Array, beam_res["bounce_points"] as Array, spawn_pos)
+		laser_fired.emit(beam_res["points"] as PackedVector2Array, b_pts, spawn_pos)
 
 		var victim: Variant = beam_res["hit_tank"]
 		if victim != null and is_instance_valid(victim) and victim is Tank:
-			(victim as Tank).take_hit(tank_id)
+			(victim as Tank).take_hit(tank_id, b_pts.size(), &"laser")
 		return null
 
 	var target_parent: Node = bullets_container if is_instance_valid(bullets_container) else get_parent()
@@ -463,10 +516,15 @@ func fire() -> Bullet:
 		return null
 
 	var firing_frag: bool = special_weapon == &"frag"
+	var firing_missile: bool = special_weapon == &"missile"
 	if firing_frag:
 		special_weapon = &""
 		equipment_changed.emit(special_weapon, has_shield)
 		bullet.configure_variant(&"frag")
+	elif firing_missile:
+		special_weapon = &""
+		equipment_changed.emit(special_weapon, has_shield)
+		bullet.configure_variant(&"missile")
 	else:
 		bullet.configure_variant(&"normal")
 
@@ -474,14 +532,16 @@ func fire() -> Bullet:
 	bullet.global_position = spawn_pos
 
 	if firing_frag:
-		bullet.setup(forward, self, 295.0, Color("#FF9F1C"))
+		bullet.setup(forward, self, 295.0 * bullet_speed_multiplier, Color("#FF9F1C"))
+	elif firing_missile:
+		bullet.setup(forward, self, 238.0 * bullet_speed_multiplier, Color("#FF4D4F"))
 	else:
-		bullet.setup(forward, self, bullet_speed, team_color.lightened(0.22))
+		bullet.setup(forward, self, bullet_speed * bullet_speed_multiplier, team_color.lightened(0.22))
 		bullet.bullet_expired.connect(_on_bullet_expired)
 		active_bullet_count += 1
 		active_bullets_changed.emit(active_bullet_count, max_active_bullets)
 
-	fire_cooldown_timer.start(fire_cooldown)
+	fire_cooldown_timer.start(eff_cooldown)
 	_recoil_visual_offset = recoil_visual_distance
 	visuals.position = Vector2(-_recoil_visual_offset, 0.0)
 	visuals.scale = recoil_squash_scale
@@ -537,7 +597,8 @@ func _build_laser_sight() -> void:
 func _on_laser_sight_draw() -> void:
 	if _laser_preview_points.size() < 2:
 		return
-	var base_alpha: float = 0.78 if tank_id == 0 else 0.42
+	var is_human: bool = tank_id == 0 or (is_instance_valid(player_ring) and player_ring.visible)
+	var base_alpha: float = 0.78 if is_human else 0.42
 	var line_col := Color(1.0, 0.23, 0.42, base_alpha)
 	var seg_len: float = 8.0
 	var step_len: float = 15.0
@@ -584,10 +645,12 @@ func _compute_safe_muzzle_position(target_pos: Vector2) -> Vector2:
 
 
 ## Destroys this tank once and notifies listeners via tank_destroyed.
-func die(killer_id: int = -1) -> void:
+func die(killer_id: int = -1, bounce_count: int = 0, source: StringName = &"") -> void:
 	if not is_alive:
 		return
 	last_killer_id = killer_id
+	last_kill_bounces = bounce_count
+	last_kill_source = source
 	is_alive = false
 	special_weapon = &""
 	has_shield = false

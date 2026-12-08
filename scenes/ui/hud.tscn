@@ -117,6 +117,123 @@ text = "决胜倒计时 2.5s — 小心流弹！"
 horizontal_alignment = 1
 vertical_alignment = 1
 
+[node name="KillFeedContainer" type="VBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -240.0
+offset_top = 106.0
+offset_right = 240.0
+offset_bottom = 266.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="SuddenDeathBanner" type="PanelContainer" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -204.0
+offset_top = 236.0
+offset_right = 204.0
+offset_bottom = 300.0
+grow_horizontal = 2
+mouse_filter = 2
+
+[node name="SuddenDeathMargin" type="MarginContainer" parent="SuddenDeathBanner"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 20
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 20
+theme_override_constants/margin_bottom = 8
+
+[node name="SuddenDeathVBox" type="VBoxContainer" parent="SuddenDeathBanner/SuddenDeathMargin"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+alignment = 1
+
+[node name="SuddenDeathTitle" type="Label" parent="SuddenDeathBanner/SuddenDeathMargin/SuddenDeathVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.36, 0.38, 1)
+theme_override_colors/font_outline_color = Color(0.22, 0.02, 0.04, 0.95)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 24
+text = "🔥 狂暴时刻！"
+horizontal_alignment = 1
+
+[node name="SuddenDeathSub" type="Label" parent="SuddenDeathBanner/SuddenDeathMargin/SuddenDeathVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.85, 0.84, 0.95)
+theme_override_font_sizes/font_size = 12
+text = "全员开火冷却减半 · 子弹速度 +30%"
+horizontal_alignment = 1
+
+[node name="WindBadge" type="PanelContainer" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -146.0
+offset_top = 64.0
+offset_right = -16.0
+offset_bottom = 92.0
+grow_horizontal = 0
+mouse_filter = 2
+
+[node name="WindMargin" type="MarginContainer" parent="WindBadge"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 3
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 3
+
+[node name="WindLabel" type="Label" parent="WindBadge/WindMargin"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.84, 0.96, 1, 1)
+theme_override_font_sizes/font_size = 12
+text = "🌬 山风 ▸▸"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="MechanicToast" type="PanelContainer" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -210.0
+offset_top = -56.0
+offset_right = 210.0
+offset_bottom = -29.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+
+[node name="MechanicMargin" type="MarginContainer" parent="MechanicToast"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 3
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 3
+
+[node name="MechanicLabel" type="Label" parent="MechanicToast/MechanicMargin"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.92, 0.97, 1, 0.96)
+theme_override_font_sizes/font_size = 12
+text = "主题地形机制"
+horizontal_alignment = 1
+vertical_alignment = 1
+
 [node name="RoundResultBanner" type="PanelContainer" parent="."]
 visible = false
 layout_mode = 1

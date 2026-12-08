@@ -10,7 +10,7 @@ signal pickup_collected(collector: Tank, pickup_type: StringName, world_pos: Vec
 @export var spawn_interval: float = 8.5
 @export var max_active_pickups: int = 3
 @export var min_tank_distance: float = 92.0
-@export var enabled_types: Array[StringName] = [&"laser", &"frag", &"shield"]
+@export var enabled_types: Array[StringName] = [&"laser", &"frag", &"shield", &"missile"]
 
 var _maze: MazeGenerator = null
 var _tanks_container: Node2D = null

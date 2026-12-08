@@ -395,6 +395,171 @@ func spawn_pickup_fx(world_pos: Vector2, col: Color, label_text: String) -> void
 	tw.chain().tween_callback(holder.queue_free)
 
 
+## Spawns a glowing lotus-aqua warp ripple + sparkle burst when a tank or bullet uses a portal.
+func spawn_portal_fx(world_pos: Vector2, accent: Color = Color("#5EEAD4")) -> void:
+	var ring := Line2D.new()
+	ring.name = "PortalWarpRing"
+	ring.z_index = 6
+	ring.width = 4.5
+	ring.closed = true
+	ring.default_color = accent.lightened(0.22)
+	ring.material = _add_material
+	ring.points = _make_circle_polygon(14.0, 20)
+	ring.global_position = world_pos
+	ring.scale = Vector2(0.55, 0.55)
+	add_child(ring)
+
+	var tw: Tween = ring.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(ring, "scale", Vector2(2.35, 2.35), 0.30).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(ring, "width", 0.6, 0.30)
+	tw.tween_property(ring, "modulate:a", 0.0, 0.32)
+	tw.chain().tween_callback(ring.queue_free)
+
+	var sparks := _create_burst_particles(
+		"PortalSparks",
+		6,
+		10,
+		0.28,
+		1.0,
+		Vector2.RIGHT,
+		180.0,
+		45.0,
+		115.0,
+		160.0,
+		240.0,
+		2.2,
+		4.0,
+		accent.lightened(0.35),
+		Color(accent.r, accent.g, accent.b, 0.0)
+	)
+	sparks.global_position = world_pos
+	sparks.emitting = true
+
+
+## Spawns a festive red-gold blast wave when a New Year firecracker/lantern barrel explodes.
+func spawn_barrel_explosion(world_pos: Vector2, blast_radius: float = 115.0) -> void:
+	_spawn_scorch_mark(world_pos, _rng.randf_range(-PI, PI), null)
+	_spawn_impact_star(world_pos)
+	_spawn_explosion_anim(world_pos)
+
+	var blast_fill := Polygon2D.new()
+	blast_fill.name = "BarrelBlastFill"
+	blast_fill.z_index = 5
+	blast_fill.color = Color(1.0, 0.38, 0.16, 0.34)
+	blast_fill.material = _add_material
+	blast_fill.polygon = _make_circle_polygon(blast_radius, 28)
+	blast_fill.global_position = world_pos
+	blast_fill.scale = Vector2(0.18, 0.18)
+	add_child(blast_fill)
+
+	var ftw: Tween = blast_fill.create_tween()
+	ftw.set_parallel(true)
+	ftw.tween_property(blast_fill, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	ftw.tween_property(blast_fill, "modulate:a", 0.0, 0.32).set_delay(0.04)
+	ftw.chain().tween_callback(blast_fill.queue_free)
+
+	var ring := Line2D.new()
+	ring.name = "BarrelBlastRing"
+	ring.z_index = 7
+	ring.width = 7.0
+	ring.closed = true
+	ring.default_color = Color("#FFD166")
+	ring.material = _add_material
+	ring.points = _make_circle_polygon(blast_radius, 28)
+	ring.global_position = world_pos
+	ring.scale = Vector2(0.16, 0.16)
+	add_child(ring)
+
+	var rtw: Tween = ring.create_tween()
+	rtw.set_parallel(true)
+	rtw.tween_property(ring, "scale", Vector2(1.06, 1.06), 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	rtw.tween_property(ring, "width", 1.0, 0.28)
+	rtw.tween_property(ring, "modulate:a", 0.0, 0.30)
+	rtw.chain().tween_callback(ring.queue_free)
+
+	var sparks := _create_burst_particles(
+		"BarrelSparks",
+		8,
+		22,
+		0.45,
+		0.95,
+		Vector2.RIGHT,
+		180.0,
+		110.0,
+		290.0,
+		240.0,
+		340.0,
+		2.8,
+		5.2,
+		Color("#FFE066"),
+		Color("#EF233C", 0.0)
+	)
+	sparks.global_position = world_pos
+	sparks.emitting = true
+
+	var smoke := _create_burst_particles(
+		"BarrelSmoke",
+		6,
+		12,
+		0.62,
+		0.85,
+		Vector2.RIGHT,
+		180.0,
+		35.0,
+		120.0,
+		130.0,
+		190.0,
+		6.0,
+		13.0,
+		Color("#4A3535", 0.72),
+		Color("#3B424D", 0.0)
+	)
+	smoke.global_position = world_pos
+	smoke.emitting = true
+
+
+## Spawns a crisp mid-air burst when a homing missile is shot down or detonates early.
+func spawn_missile_intercept_fx(world_pos: Vector2) -> void:
+	var ring := Line2D.new()
+	ring.name = "MissileInterceptRing"
+	ring.z_index = 7
+	ring.width = 4.5
+	ring.closed = true
+	ring.default_color = Color("#FF9F43")
+	ring.material = _add_material
+	ring.points = _make_circle_polygon(16.0, 16)
+	ring.global_position = world_pos
+	ring.scale = Vector2(0.4, 0.4)
+	add_child(ring)
+
+	var tw: Tween = ring.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(ring, "scale", Vector2(2.2, 2.2), 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(ring, "modulate:a", 0.0, 0.24)
+	tw.chain().tween_callback(ring.queue_free)
+
+	var sparks := _create_burst_particles(
+		"MissileSparks",
+		8,
+		14,
+		0.30,
+		1.0,
+		Vector2.RIGHT,
+		180.0,
+		85.0,
+		210.0,
+		240.0,
+		320.0,
+		2.2,
+		4.2,
+		Color("#FFF3B0"),
+		Color("#FF4D4F", 0.0)
+	)
+	sparks.global_position = world_pos
+	sparks.emitting = true
+
+
 ## Spawns a tank explosion: scorch + wreckage, impact star, shockwave, 6-frame sheet, debris, and smoke.
 func spawn_tank_explosion(
 	world_pos: Vector2,

@@ -14,6 +14,13 @@ const CARD_DEFAULT_BORDER: Color = Color(1.0, 1.0, 1.0, 0.18)
 @onready var equip_label: Label = $TopBar/Margin/BarHBox/CenterCard/CenterInfo/EquipLabel
 @onready var countdown_banner: PanelContainer = $CountdownBanner
 @onready var countdown_label: Label = $CountdownBanner/CountdownMargin/CountdownLabel
+@onready var kill_feed_container: VBoxContainer = $KillFeedContainer
+@onready var sudden_death_banner: PanelContainer = $SuddenDeathBanner
+@onready var sudden_death_title: Label = $SuddenDeathBanner/SuddenDeathMargin/SuddenDeathVBox/SuddenDeathTitle
+@onready var wind_badge: PanelContainer = $WindBadge
+@onready var wind_label: Label = $WindBadge/WindMargin/WindLabel
+@onready var mechanic_toast: PanelContainer = $MechanicToast
+@onready var mechanic_label: Label = $MechanicToast/MechanicMargin/MechanicLabel
 @onready var round_result_banner: PanelContainer = $RoundResultBanner
 @onready var result_title_label: Label = $RoundResultBanner/ResultMargin/ResultVBox/ResultTitleLabel
 @onready var result_subtitle_label: Label = $RoundResultBanner/ResultMargin/ResultVBox/ResultSubtitleLabel
@@ -23,14 +30,24 @@ const CARD_DEFAULT_BORDER: Color = Color(1.0, 1.0, 1.0, 0.18)
 
 var _card_nodes: Dictionary = {}
 var _card_styles: Dictionary = {}
+var _name_labels: Dictionary = {}
+var _role_labels: Dictionary = {}
 var _score_labels: Dictionary = {}
 var _out_badges: Dictionary = {}
 var _last_scores: Dictionary = {0: 0, 1: 0, 2: 0, 3: 0}
 var _ammo_icon_nodes: Array[Control] = []
 var _last_ammo_remaining: int = 5
+var _center_style: StyleBoxFlat = null
 var _spectator_style: StyleBoxFlat = null
 var _last_spectator_ff: int = -1
 var _shielded_tanks: Dictionary = {}
+var _player_count: int = 1
+var _base_round_text: String = ""
+var _sudden_death_active: bool = false
+var _sudden_death_tween: Tween = null
+var _mechanic_toast_tween: Tween = null
+var _last_announcement_text: String = ""
+var _announcement_history: Array[String] = []
 
 
 func _ready() -> void:
@@ -40,24 +57,26 @@ func _ready() -> void:
 	hide_countdown()
 	hide_round_result()
 	hide_spectator_hint()
+	reset_round_banners()
+	set_player_mode(1)
 
 
 func _style_static_panels() -> void:
 	# Transparent outer container so scenic theme borders flow between floating glass cards
 	top_bar.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 
-	var center_style := StyleBoxFlat.new()
-	center_style.bg_color = Color(0.055, 0.085, 0.145, 0.78)
-	center_style.border_color = CARD_DEFAULT_BORDER
-	center_style.set_border_width_all(1)
-	center_style.set_corner_radius_all(10)
-	center_style.content_margin_left = 14
-	center_style.content_margin_right = 14
-	center_style.content_margin_top = 3
-	center_style.content_margin_bottom = 3
-	center_style.shadow_color = Color(0.0, 0.0, 0.0, 0.36)
-	center_style.shadow_size = 10
-	center_card.add_theme_stylebox_override("panel", center_style)
+	_center_style = StyleBoxFlat.new()
+	_center_style.bg_color = Color(0.055, 0.085, 0.145, 0.78)
+	_center_style.border_color = CARD_DEFAULT_BORDER
+	_center_style.set_border_width_all(1)
+	_center_style.set_corner_radius_all(10)
+	_center_style.content_margin_left = 14
+	_center_style.content_margin_right = 14
+	_center_style.content_margin_top = 3
+	_center_style.content_margin_bottom = 3
+	_center_style.shadow_color = Color(0.0, 0.0, 0.0, 0.36)
+	_center_style.shadow_size = 10
+	center_card.add_theme_stylebox_override("panel", _center_style)
 
 	var cd_style := StyleBoxFlat.new()
 	cd_style.bg_color = Color(0.11, 0.14, 0.19, 0.92)
@@ -65,6 +84,29 @@ func _style_static_panels() -> void:
 	cd_style.set_border_width_all(2)
 	cd_style.set_corner_radius_all(8)
 	countdown_banner.add_theme_stylebox_override("panel", cd_style)
+
+	var sd_style := StyleBoxFlat.new()
+	sd_style.bg_color = Color(0.24, 0.04, 0.06, 0.93)
+	sd_style.border_color = Color("#FF4D4F")
+	sd_style.set_border_width_all(2)
+	sd_style.set_corner_radius_all(12)
+	sd_style.shadow_color = Color(1.0, 0.22, 0.24, 0.45)
+	sd_style.shadow_size = 14
+	sudden_death_banner.add_theme_stylebox_override("panel", sd_style)
+
+	var wind_style := StyleBoxFlat.new()
+	wind_style.bg_color = Color(0.07, 0.16, 0.26, 0.84)
+	wind_style.border_color = Color(0.62, 0.88, 1.0, 0.62)
+	wind_style.set_border_width_all(1)
+	wind_style.set_corner_radius_all(99)
+	wind_badge.add_theme_stylebox_override("panel", wind_style)
+
+	var toast_style := StyleBoxFlat.new()
+	toast_style.bg_color = Color(0.055, 0.088, 0.145, 0.84)
+	toast_style.border_color = Color(1.0, 1.0, 1.0, 0.20)
+	toast_style.set_border_width_all(1)
+	toast_style.set_corner_radius_all(99)
+	mechanic_toast.add_theme_stylebox_override("panel", toast_style)
 
 	_spectator_style = StyleBoxFlat.new()
 	_spectator_style.bg_color = Color(0.08, 0.11, 0.16, 0.90)
@@ -90,6 +132,8 @@ func _build_faction_cards() -> void:
 	_clear_container(right_cards)
 	_card_nodes.clear()
 	_card_styles.clear()
+	_name_labels.clear()
+	_role_labels.clear()
 	_score_labels.clear()
 	_out_badges.clear()
 
@@ -208,6 +252,8 @@ func _create_score_card(slot: Dictionary) -> PanelContainer:
 
 	_card_nodes[tank_id] = card
 	_card_styles[tank_id] = card_style
+	_name_labels[tank_id] = name_lbl
+	_role_labels[tank_id] = role_lbl
 	_score_labels[tank_id] = score_lbl
 	_out_badges[tank_id] = out_badge
 	return card
@@ -246,6 +292,51 @@ func _clear_container(container: Node) -> void:
 
 func set_visible_for_match(show_hud: bool) -> void:
 	visible = show_hud
+
+
+## Switches Slot 0 / Slot 1 labels and bottom key hints between 1P+3AI and local 2P+2AI modes.
+func set_player_mode(player_count: int) -> void:
+	_player_count = clampi(player_count, 1, 2)
+	var p1_name: Label = _name_labels.get(0, null) as Label
+	var p1_role: Label = _role_labels.get(0, null) as Label
+	var p2_name: Label = _name_labels.get(1, null) as Label
+	var p2_role: Label = _role_labels.get(1, null) as Label
+	var slot0: Dictionary = GameConfig.TANK_SLOTS[0]
+	var slot1: Dictionary = GameConfig.TANK_SLOTS[1]
+	var col0: Color = (slot0["color"] as Color).lightened(0.25)
+	var col1: Color = (slot1["color"] as Color).lightened(0.25)
+
+	if _player_count == 2:
+		if is_instance_valid(p1_name):
+			p1_name.text = "玩家 1 (P1)"
+		if is_instance_valid(p1_role):
+			p1_role.text = "WASD + Space"
+			p1_role.add_theme_color_override("font_color", col0)
+		if is_instance_valid(p2_name):
+			p2_name.text = "玩家 2 (P2)"
+		if is_instance_valid(p2_role):
+			p2_role.text = "方向键 + Enter"
+			p2_role.add_theme_color_override("font_color", col1)
+		if is_instance_valid(bottom_hint_label):
+			bottom_hint_label.text = "P1: WASD 移动 + Space 开火  |  P2: 方向键 移动 + Enter / 右Ctrl 开火  ·  Esc: 暂停  ·  R: 换图"
+	else:
+		if is_instance_valid(p1_name):
+			p1_name.text = "%s (%s)" % [str(slot0["name"]), str(slot0["short_name"])]
+		if is_instance_valid(p1_role):
+			p1_role.text = str(slot0["role_label"])
+			p1_role.add_theme_color_override("font_color", col0)
+		if is_instance_valid(p2_name):
+			p2_name.text = str(slot1["name"])
+		if is_instance_valid(p2_role):
+			p2_role.text = str(slot1["role_label"])
+			p2_role.add_theme_color_override("font_color", col1)
+		if is_instance_valid(bottom_hint_label):
+			bottom_hint_label.text = "WASD / 方向键: 移动转向  ·  Space / J / Enter: 开火  ·  Esc / P: 暂停  ·  R: 换图"
+
+
+func get_card_name_text(tank_id: int) -> String:
+	var lbl: Label = _name_labels.get(tank_id, null) as Label
+	return lbl.text if is_instance_valid(lbl) else ""
 
 
 func update_scores(scores: Dictionary, _target_score: int) -> void:
@@ -291,9 +382,21 @@ func _animate_score_gain(tank_id: int, lbl: Label) -> void:
 
 func set_round_number(round_num: int, target_score: int, theme_label: String = "") -> void:
 	if theme_label.is_empty():
-		round_label.text = "第 %d 回合  ·  先得 %d 分胜" % [round_num, target_score]
+		_base_round_text = "第 %d 回合  ·  先得 %d 分胜" % [round_num, target_score]
 	else:
-		round_label.text = "第 %d 回合 · %s · %d分胜" % [round_num, theme_label, target_score]
+		_base_round_text = "第 %d 回合 · %s · %d分胜" % [round_num, theme_label, target_score]
+	_refresh_round_label_text()
+
+
+func _refresh_round_label_text() -> void:
+	if not is_instance_valid(round_label):
+		return
+	if _sudden_death_active:
+		round_label.text = "🔥 狂暴  ·  %s" % _base_round_text
+		round_label.add_theme_color_override("font_color", Color("#FF7A7C"))
+	else:
+		round_label.text = _base_round_text
+		round_label.add_theme_color_override("font_color", Color(0.96, 0.98, 1.0, 1.0))
 
 
 func set_tank_alive(tank_id: int, alive: bool) -> void:
@@ -323,6 +426,7 @@ func reset_all_alive() -> void:
 		if is_instance_valid(badge):
 			badge.visible = false
 	update_player_equipment(&"", false)
+	update_slot_equipment(1, &"", false)
 
 
 func set_tank_shield(tank_id: int, active: bool) -> void:
@@ -337,6 +441,35 @@ func set_tank_shield(tank_id: int, active: bool) -> void:
 func update_player_equipment(weapon_type: StringName, has_shield: bool) -> void:
 	if not is_instance_valid(equip_label):
 		return
+	var fmt: Dictionary = _format_equipment_text(weapon_type, has_shield)
+	var text_str: String = str(fmt["text"])
+	if text_str.is_empty():
+		equip_label.visible = false
+	else:
+		equip_label.visible = true
+		equip_label.text = ("P1: " + text_str) if _player_count == 2 else text_str
+		equip_label.add_theme_color_override("font_color", fmt["color"] as Color)
+
+
+## Updates P2's compact role/equipment line in 2P mode so both players see ready pickups clearly.
+func update_slot_equipment(tank_id: int, weapon_type: StringName, has_shield: bool) -> void:
+	if tank_id != 1 or _player_count != 2:
+		return
+	var role_lbl: Label = _role_labels.get(1, null) as Label
+	if not is_instance_valid(role_lbl):
+		return
+	var fmt: Dictionary = _format_equipment_text(weapon_type, has_shield)
+	var text_str: String = str(fmt["text"])
+	if text_str.is_empty():
+		var col1: Color = (GameConfig.TANK_SLOTS[1]["color"] as Color).lightened(0.25)
+		role_lbl.text = "方向键 + Enter"
+		role_lbl.add_theme_color_override("font_color", col1)
+	else:
+		role_lbl.text = text_str
+		role_lbl.add_theme_color_override("font_color", fmt["color"] as Color)
+
+
+func _format_equipment_text(weapon_type: StringName, has_shield: bool) -> Dictionary:
 	var parts: Array[String] = []
 	var col: Color = Color("#38BDF8")
 	if weapon_type == &"laser":
@@ -345,16 +478,14 @@ func update_player_equipment(weapon_type: StringName, has_shield: bool) -> void:
 	elif weapon_type == &"frag":
 		parts.append("破片弹 [就绪]")
 		col = Color("#FFB74D")
+	elif weapon_type == &"missile":
+		parts.append("追踪导弹 [就绪]")
+		col = Color("#FF6B6B")
 	if has_shield:
 		parts.append("护盾")
 		if weapon_type == &"":
 			col = Color("#5CE1FF")
-	if parts.is_empty():
-		equip_label.visible = false
-	else:
-		equip_label.visible = true
-		equip_label.text = " · ".join(parts)
-		equip_label.add_theme_color_override("font_color", col)
+	return {"text": " · ".join(parts), "color": col}
 
 
 func update_player_ammo(remaining: int, maximum: int) -> void:
@@ -425,6 +556,8 @@ func hide_round_result() -> void:
 
 
 func show_spectator_hint(fast_forward: bool, speed_scale: float = 2.5) -> void:
+	if is_instance_valid(mechanic_toast) and mechanic_toast.visible:
+		mechanic_toast.visible = false
 	spectator_banner.visible = true
 	var state_key: int = 1 if fast_forward else 0
 	if state_key == _last_spectator_ff:
@@ -445,3 +578,188 @@ func show_spectator_hint(fast_forward: bool, speed_scale: float = 2.5) -> void:
 func hide_spectator_hint() -> void:
 	spectator_banner.visible = false
 	_last_spectator_ff = -1
+
+
+## Clears transient round banners (Sudden Death, wind badge, mechanic toast, kill announcements).
+func reset_round_banners() -> void:
+	_sudden_death_active = false
+	if _sudden_death_tween != null and _sudden_death_tween.is_valid():
+		_sudden_death_tween.kill()
+	_sudden_death_tween = null
+	if is_instance_valid(sudden_death_banner):
+		sudden_death_banner.visible = false
+		sudden_death_banner.modulate.a = 1.0
+		sudden_death_banner.scale = Vector2.ONE
+	if _center_style != null:
+		_center_style.border_color = CARD_DEFAULT_BORDER
+		_center_style.set_border_width_all(1)
+	_refresh_round_label_text()
+
+	if is_instance_valid(wind_badge):
+		wind_badge.visible = false
+	if _mechanic_toast_tween != null and _mechanic_toast_tween.is_valid():
+		_mechanic_toast_tween.kill()
+	_mechanic_toast_tween = null
+	if is_instance_valid(mechanic_toast):
+		mechanic_toast.visible = false
+		mechanic_toast.modulate.a = 1.0
+	if is_instance_valid(kill_feed_container):
+		_clear_container(kill_feed_container)
+	_last_announcement_text = ""
+	_announcement_history.clear()
+
+
+## Flashes the crimson Sudden Death warning banner and highlights the top round pill.
+func show_sudden_death_banner(duration: float = 2.4) -> void:
+	_sudden_death_active = true
+	if _center_style != null:
+		_center_style.border_color = Color("#FF4D4F")
+		_center_style.set_border_width_all(2)
+	_refresh_round_label_text()
+
+	if not is_instance_valid(sudden_death_banner):
+		return
+	if _sudden_death_tween != null and _sudden_death_tween.is_valid():
+		_sudden_death_tween.kill()
+	sudden_death_banner.visible = true
+	sudden_death_banner.pivot_offset = sudden_death_banner.size * 0.5
+	sudden_death_banner.scale = Vector2(0.76, 0.76)
+	sudden_death_banner.modulate.a = 0.0
+	var hold_t: float = maxf(0.4, duration - 0.62)
+	var tw: Tween = sudden_death_banner.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(sudden_death_banner, "scale", Vector2(1.04, 1.04), 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(sudden_death_banner, "modulate:a", 1.0, 0.16)
+	tw.chain().tween_property(sudden_death_banner, "scale", Vector2.ONE, 0.12)
+	tw.chain().tween_interval(hold_t)
+	tw.chain().tween_property(sudden_death_banner, "modulate:a", 0.0, 0.40)
+	tw.chain().tween_callback(func() -> void:
+		if is_instance_valid(sudden_death_banner):
+			sudden_death_banner.visible = false
+	)
+	_sudden_death_tween = tw
+
+
+func is_sudden_death_active() -> bool:
+	return _sudden_death_active
+
+
+func get_sudden_death_banner_text() -> String:
+	return sudden_death_title.text if is_instance_valid(sudden_death_title) else ""
+
+
+## Briefly displays the active map's terrain mechanic hint at the start of a round.
+func show_mechanic_hint(text: String, duration: float = 2.8) -> void:
+	if not is_instance_valid(mechanic_toast) or not is_instance_valid(mechanic_label):
+		return
+	if text.is_empty():
+		mechanic_toast.visible = false
+		return
+	if _mechanic_toast_tween != null and _mechanic_toast_tween.is_valid():
+		_mechanic_toast_tween.kill()
+	mechanic_label.text = text
+	mechanic_toast.visible = true
+	mechanic_toast.modulate.a = 0.0
+	var tw: Tween = mechanic_toast.create_tween()
+	tw.tween_property(mechanic_toast, "modulate:a", 1.0, 0.20)
+	tw.tween_interval(maxf(0.5, duration - 0.65))
+	tw.tween_property(mechanic_toast, "modulate:a", 0.0, 0.45)
+	tw.tween_callback(func() -> void:
+		if is_instance_valid(mechanic_toast):
+			mechanic_toast.visible = false
+	)
+	_mechanic_toast_tween = tw
+
+
+## Shows or hides the Alpine mountain wind direction indicator badge.
+func set_wind_indicator(active: bool, dir_x: float = 1.0) -> void:
+	if not is_instance_valid(wind_badge) or not is_instance_valid(wind_label):
+		return
+	wind_badge.visible = active
+	if active:
+		wind_label.text = "🌬 山风 ▸▸" if dir_x >= 0.0 else "◂◂ 山风 🌬"
+
+
+## Pops up a playful 1.5s floating banner near the top-center for special kills.
+func show_kill_announcement(
+	title: String,
+	subtitle: String = "",
+	accent: Color = Color("#FFD166"),
+	duration: float = 1.5
+) -> void:
+	_last_announcement_text = title
+	_announcement_history.append(title)
+	if _announcement_history.size() > 16:
+		_announcement_history.pop_front()
+
+	if not is_instance_valid(kill_feed_container):
+		return
+
+	while kill_feed_container.get_child_count() >= 3:
+		var oldest: Node = kill_feed_container.get_child(0)
+		kill_feed_container.remove_child(oldest)
+		oldest.queue_free()
+
+	var pill := PanelContainer.new()
+	pill.name = "KillAnnouncementPill"
+	pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.06, 0.09, 0.15, 0.92)
+	sb.border_color = accent
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(99)
+	sb.content_margin_left = 18
+	sb.content_margin_right = 18
+	sb.content_margin_top = 5
+	sb.content_margin_bottom = 5
+	sb.shadow_color = Color(accent.r, accent.g, accent.b, 0.36)
+	sb.shadow_size = 10
+	pill.add_theme_stylebox_override("panel", sb)
+
+	var hbox := HBoxContainer.new()
+	hbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hbox.add_theme_constant_override("separation", 8)
+	hbox.alignment = BoxContainer.ALIGNMENT_CENTER
+	pill.add_child(hbox)
+
+	var title_lbl := Label.new()
+	title_lbl.text = title
+	title_lbl.add_theme_font_size_override("font_size", 17)
+	title_lbl.add_theme_color_override("font_color", accent.lightened(0.22))
+	title_lbl.add_theme_color_override("font_outline_color", Color(0.03, 0.05, 0.09, 0.92))
+	title_lbl.add_theme_constant_override("outline_size", 3)
+	title_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hbox.add_child(title_lbl)
+
+	if not subtitle.is_empty():
+		var sub_lbl := Label.new()
+		sub_lbl.text = subtitle
+		sub_lbl.add_theme_font_size_override("font_size", 12)
+		sub_lbl.add_theme_color_override("font_color", Color("#E2E8F0"))
+		sub_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hbox.add_child(sub_lbl)
+
+	kill_feed_container.add_child(pill)
+	pill.pivot_offset = Vector2(120.0, 18.0)
+	pill.scale = Vector2(0.76, 0.76)
+	pill.modulate.a = 0.0
+
+	var fade_in: float = 0.16
+	var fade_out: float = 0.34
+	var hold_t: float = maxf(0.15, duration - fade_in - fade_out)
+	var tw: Tween = pill.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(pill, "scale", Vector2.ONE, fade_in).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(pill, "modulate:a", 1.0, fade_in * 0.85)
+	tw.chain().tween_interval(hold_t)
+	tw.chain().tween_property(pill, "modulate:a", 0.0, fade_out).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.chain().tween_callback(pill.queue_free)
+
+
+func get_last_announcement_text() -> String:
+	return _last_announcement_text
+
+
+func get_announcement_history() -> Array[String]:
+	return _announcement_history.duplicate()

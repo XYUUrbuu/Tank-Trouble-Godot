@@ -36,6 +36,18 @@ mouse_filter = 2
 expand_mode = 1
 stretch_mode = 6
 
+[node name="AmbientBgNext" type="TextureRect" parent="."]
+modulate = Color(0.32, 0.38, 0.48, 0)
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 6
+
 [node name="AmbientDim" type="ColorRect" parent="."]
 layout_mode = 1
 anchors_preset = 15
@@ -61,28 +73,28 @@ layout_mode = 2
 
 [node name="TopMargin" type="MarginContainer" parent="LayoutVBox/TopBar"]
 layout_mode = 2
-theme_override_constants/margin_left = 24
+theme_override_constants/margin_left = 18
 theme_override_constants/margin_top = 10
-theme_override_constants/margin_right = 24
+theme_override_constants/margin_right = 18
 theme_override_constants/margin_bottom = 10
 
 [node name="TopRow" type="HBoxContainer" parent="LayoutVBox/TopBar/TopMargin"]
 layout_mode = 2
-theme_override_constants/separation = 16
+theme_override_constants/separation = 12
 alignment = 1
 
 [node name="BackButton" type="Button" parent="LayoutVBox/TopBar/TopMargin/TopRow"]
-custom_minimum_size = Vector2(116, 38)
+custom_minimum_size = Vector2(96, 36)
 layout_mode = 2
 size_flags_vertical = 4
 theme_override_font_sizes/font_size = 13
-text = "← 返回封面"
+text = "← 返回"
 
 [node name="TitleLabel" type="Label" parent="LayoutVBox/TopBar/TopMargin/TopRow"]
 layout_mode = 2
 size_flags_vertical = 4
 theme_override_colors/font_color = Color(0.97, 0.98, 1, 1)
-theme_override_font_sizes/font_size = 21
+theme_override_font_sizes/font_size = 19
 text = "选择战场主题"
 
 [node name="Spacer" type="Control" parent="LayoutVBox/TopBar/TopMargin/TopRow"]
@@ -93,11 +105,32 @@ mouse_filter = 2
 [node name="SettingsBar" type="HBoxContainer" parent="LayoutVBox/TopBar/TopMargin/TopRow"]
 layout_mode = 2
 size_flags_vertical = 4
-theme_override_constants/separation = 14
+theme_override_constants/separation = 9
+
+[node name="ModeGroup" type="HBoxContainer" parent="LayoutVBox/TopBar/TopMargin/TopRow/SettingsBar"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="ModeLabel" type="Label" parent="LayoutVBox/TopBar/TopMargin/TopRow/SettingsBar/ModeGroup"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.62, 0.71, 0.82, 1)
+theme_override_font_sizes/font_size = 12
+text = "模式"
+
+[node name="ModePresetsBox" type="HBoxContainer" parent="LayoutVBox/TopBar/TopMargin/TopRow/SettingsBar/ModeGroup"]
+layout_mode = 2
+theme_override_constants/separation = 3
+
+[node name="Sep0" type="ColorRect" parent="LayoutVBox/TopBar/TopMargin/TopRow/SettingsBar"]
+custom_minimum_size = Vector2(1, 20)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+color = Color(1, 1, 1, 0.16)
 
 [node name="ScoreGroup" type="HBoxContainer" parent="LayoutVBox/TopBar/TopMargin/TopRow/SettingsBar"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 4
 
 [node name="ScoreLabel" type="Label" parent="LayoutVBox/TopBar/TopMargin/TopRow/SettingsBar/ScoreGroup"]
 layout_mode = 2
@@ -107,10 +140,10 @@ text = "胜场"
 
 [node name="ScorePresetsBox" type="HBoxContainer" parent="LayoutVBox/TopBar/TopMargin/TopRow/SettingsBar/ScoreGroup"]
 layout_mode = 2
-theme_override_constants/separation = 4
+theme_override_constants/separation = 3
 
 [node name="Sep1" type="ColorRect" parent="LayoutVBox/TopBar/TopMargin/TopRow/SettingsBar"]
-custom_minimum_size = Vector2(1, 22)
+custom_minimum_size = Vector2(1, 20)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
@@ -118,7 +151,7 @@ color = Color(1, 1, 1, 0.16)
 
 [node name="MapSizeGroup" type="HBoxContainer" parent="LayoutVBox/TopBar/TopMargin/TopRow/SettingsBar"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 4
 
 [node name="MapSizeLabel" type="Label" parent="LayoutVBox/TopBar/TopMargin/TopRow/SettingsBar/MapSizeGroup"]
 layout_mode = 2
@@ -128,10 +161,10 @@ text = "尺寸"
 
 [node name="MapSizePresetsBox" type="HBoxContainer" parent="LayoutVBox/TopBar/TopMargin/TopRow/SettingsBar/MapSizeGroup"]
 layout_mode = 2
-theme_override_constants/separation = 4
+theme_override_constants/separation = 3
 
 [node name="Sep2" type="ColorRect" parent="LayoutVBox/TopBar/TopMargin/TopRow/SettingsBar"]
-custom_minimum_size = Vector2(1, 22)
+custom_minimum_size = Vector2(1, 20)
 layout_mode = 2
 size_flags_vertical = 4
 mouse_filter = 2
@@ -139,7 +172,7 @@ color = Color(1, 1, 1, 0.16)
 
 [node name="DifficultyGroup" type="HBoxContainer" parent="LayoutVBox/TopBar/TopMargin/TopRow/SettingsBar"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 4
 
 [node name="DifficultyLabel" type="Label" parent="LayoutVBox/TopBar/TopMargin/TopRow/SettingsBar/DifficultyGroup"]
 layout_mode = 2
@@ -149,7 +182,7 @@ text = "AI"
 
 [node name="DifficultyPresetsBox" type="HBoxContainer" parent="LayoutVBox/TopBar/TopMargin/TopRow/SettingsBar/DifficultyGroup"]
 layout_mode = 2
-theme_override_constants/separation = 4
+theme_override_constants/separation = 3
 
 [node name="CardsMargin" type="MarginContainer" parent="LayoutVBox"]
 layout_mode = 2
